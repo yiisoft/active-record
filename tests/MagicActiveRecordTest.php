@@ -1091,4 +1091,17 @@ abstract class MagicActiveRecordTest extends TestCase
 
         $category->relation('items');
     }
+
+    public function testEagerRelationNamedAsSelectedColumnAlias(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(
+            CategoryWithNameRelation::class . ' has a property named "items", a relation cannot have the same name.',
+        );
+
+        CategoryWithNameRelation::query()
+            ->select(['id', 'name', 'items' => 'id'])
+            ->with('items')
+            ->all();
+    }
 }
