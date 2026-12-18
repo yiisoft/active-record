@@ -1055,53 +1055,16 @@ abstract class MagicActiveRecordTest extends TestCase
         $this->assertSame('new name', $model->name);
     }
 
-    public function testPropertyIsReadWhenRelationHasItsName(): void
+    public function testUnsetRelationNamedAsProperty(): void
     {
         $category = CategoryWithNameRelation::query()->findByPk(1);
 
+        $this->assertCount(2, $category->relation('name'));
         $this->assertSame('Books', $category->name);
+
+        unset($category->name);
+
+        $this->assertNull($category->name);
         $this->assertFalse($category->isRelationPopulated('name'));
-    }
-
-    public function testRelationNamedAsProperty(): void
-    {
-        $category = CategoryWithNameRelation::query()->findByPk(1);
-
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage(
-            CategoryWithNameRelation::class . ' has a property named "name", a relation cannot have the same name.',
-        );
-
-        $category->relation('name');
-    }
-
-    public function testRelationNamedAsSelectedColumnAlias(): void
-    {
-        $category = CategoryWithNameRelation::query()
-            ->select(['id', 'name', 'items' => 'id'])
-            ->where(['id' => 1])
-            ->one();
-
-        $this->assertSame(1, (int) $category->items);
-
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage(
-            CategoryWithNameRelation::class . ' has a property named "items", a relation cannot have the same name.',
-        );
-
-        $category->relation('items');
-    }
-
-    public function testEagerRelationNamedAsSelectedColumnAlias(): void
-    {
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage(
-            CategoryWithNameRelation::class . ' has a property named "items", a relation cannot have the same name.',
-        );
-
-        CategoryWithNameRelation::query()
-            ->select(['id', 'name', 'items' => 'id'])
-            ->with('items')
-            ->all();
     }
 }

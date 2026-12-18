@@ -115,7 +115,9 @@ trait MagicPropertiesTrait
             if ($this->hasDependentRelations($name)) {
                 $this->resetDependentRelations($name);
             }
-        } elseif ($this->isRelationPopulated($name)) {
+        }
+
+        if ($this->isRelationPopulated($name)) {
             $this->resetRelation($name);
         }
     }

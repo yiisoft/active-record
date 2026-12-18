@@ -111,8 +111,6 @@ final class JoinsWithBuilder
                 $fullName = $prefix === '' ? $name : "$prefix.$name";
 
                 if (!isset($relations[$fullName])) {
-                    RelationName::assertIsNotProperty($primaryModel, $name);
-
                     $relations[$fullName] = $relation = $primaryModel->relationQuery($name);
                     self::joinWithRelation($query, $parent, $relation, $joinWith->getJoinType($fullName));
                 } else {
@@ -131,8 +129,6 @@ final class JoinsWithBuilder
             $fullName = $prefix === '' ? $name : "$prefix.$name";
 
             if (!isset($relations[$fullName])) {
-                RelationName::assertIsNotProperty($primaryModel, $name);
-
                 $relations[$fullName] = $relation = $primaryModel->relationQuery($name);
 
                 if ($callback !== null) {

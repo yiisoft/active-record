@@ -41,8 +41,9 @@ $ordersQuery = $user->relationQuery('orders');
 ```
 
 > [!NOTE]
-> A relation can't have the name of a property of the model, for example of a column of its table. Loading such
-> a relation, or naming it in `with()`, `joinWith()`, `via()` or `inverseOf()`, throws `InvalidArgumentException`.
+> A relation must not have the name of a property, for example, a column of the model's table. Such a collision
+> is not detected and may lead to unexpected behavior. For example, `with()` together with `asArray()` replaces
+> the column value in the row with the related rows.
 
 ### Using `MagicRelationsTrait` (Optional)
 

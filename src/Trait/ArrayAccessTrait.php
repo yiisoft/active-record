@@ -123,7 +123,6 @@ trait ArrayAccessTrait
         if ($this->hasProperty($offset) || property_exists($this, $offset)) {
             $this->set($offset, null);
             unset($this->$offset);
-            return;
         }
 
         $this->resetRelation($offset);

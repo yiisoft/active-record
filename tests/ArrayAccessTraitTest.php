@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Yiisoft\ActiveRecord\Tests;
 
 use InvalidArgumentException;
+use Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\CategoryWithNameRelation;
 use Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\CustomerArrayAccessModel;
 use Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\Order;
 use Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\Profile;
 use Yiisoft\ActiveRecord\Tests\Stubs\MagicActiveRecord\CategoryWithArrayAccess;
+use Yiisoft\ActiveRecord\Tests\Stubs\MagicActiveRecord\CategoryWithNameRelation as MagicCategoryWithNameRelation;
 
 abstract class ArrayAccessTraitTest extends TestCase
 {
@@ -177,5 +179,31 @@ abstract class ArrayAccessTraitTest extends TestCase
         unset($model['name']);
 
         $this->assertNull($model->get('name'));
+    }
+
+    public function testOffsetUnsetWithRelationNamedAsProperty(): void
+    {
+        $model = CategoryWithNameRelation::query()->findByPk(1);
+
+        $this->assertCount(2, $model->relation('name'));
+        $this->assertSame('Books', $model['name']);
+
+        unset($model['name']);
+
+        $this->assertNull($model->get('name'));
+        $this->assertFalse($model->isRelationPopulated('name'));
+    }
+
+    public function testOffsetUnsetWithRelationNamedAsMagicProperty(): void
+    {
+        $model = MagicCategoryWithNameRelation::query()->findByPk(1);
+
+        $this->assertCount(2, $model->relation('name'));
+        $this->assertSame('Books', $model['name']);
+
+        unset($model['name']);
+
+        $this->assertNull($model->get('name'));
+        $this->assertFalse($model->isRelationPopulated('name'));
     }
 }

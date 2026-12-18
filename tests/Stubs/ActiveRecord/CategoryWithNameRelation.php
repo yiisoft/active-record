@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord;
 
+use ArrayAccess;
 use Yiisoft\ActiveRecord\ActiveQueryInterface;
 use Yiisoft\ActiveRecord\ActiveRecord;
+use Yiisoft\ActiveRecord\Trait\ArrayAccessTrait;
 
 /**
  * A relation named after the `name` column of the table.
  */
-final class CategoryWithNameRelation extends ActiveRecord
+final class CategoryWithNameRelation extends ActiveRecord implements ArrayAccess
 {
+    use ArrayAccessTrait;
+
     public ?int $id = null;
     public ?string $name = null;
 
@@ -24,8 +28,6 @@ final class CategoryWithNameRelation extends ActiveRecord
     {
         return match ($name) {
             'name' => $this->hasMany(Item::class, ['category_id' => 'id']),
-            'orderItems' => $this->hasMany(OrderItem::class, ['item_id' => 'id'])->via('name'),
-            'items' => $this->hasMany(Item::class, ['category_id' => 'id'])->inverseOf('name'),
             default => parent::relationQuery($name),
         };
     }

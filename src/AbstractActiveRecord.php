@@ -10,7 +10,6 @@ use LogicException;
 use ReflectionClass;
 use Throwable;
 use Yiisoft\ActiveRecord\Internal\ArArrayHelper;
-use Yiisoft\ActiveRecord\Internal\RelationName;
 use Yiisoft\Db\Connection\ConnectionInterface;
 use Yiisoft\Db\Connection\ConnectionProvider;
 use Yiisoft\Db\Exception\Exception;
@@ -806,8 +805,6 @@ abstract class AbstractActiveRecord implements ActiveRecordInterface
 
     protected function retrieveRelation(string $name): ActiveRecordInterface|array|null
     {
-        RelationName::assertIsNotProperty($this, $name);
-
         /** @var ActiveQueryInterface $query */
         $query = $this->relationQuery($name);
 
