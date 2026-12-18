@@ -12,6 +12,7 @@ use Yiisoft\ActiveRecord\Internal\ArArrayHelper;
 use Yiisoft\ActiveRecord\Internal\JoinsWithBuilder;
 use Yiisoft\ActiveRecord\Internal\JunctionRowsFinder;
 use Yiisoft\ActiveRecord\Internal\ModelRelationFilter;
+use Yiisoft\ActiveRecord\Internal\RelationName;
 use Yiisoft\ActiveRecord\Internal\RelationPopulator;
 use Yiisoft\ActiveRecord\Internal\TableNameAndAliasResolver;
 use Yiisoft\ActiveRecord\Internal\Typecaster;
@@ -568,6 +569,8 @@ class ActiveQuery extends Query implements ActiveQueryInterface
             throw new InvalidConfigException('Setting via is only supported for relational queries.');
         }
 
+        RelationName::assertIsNotProperty($this->primaryModel, $relationName);
+
         $relation = $this->primaryModel->relationQuery($relationName);
         $callableUsed = $callable !== null;
         $this->via = [$relationName, $relation, $callableUsed];
@@ -854,6 +857,8 @@ class ActiveQuery extends Query implements ActiveQueryInterface
             }
 
             if (!isset($relations[$name])) {
+                RelationName::assertIsNotProperty($model, $name);
+
                 $relation = $model->relationQuery($name);
                 $relation->primaryModel(null);
                 $relations[$name] = $relation;
@@ -887,6 +892,8 @@ class ActiveQuery extends Query implements ActiveQueryInterface
         if ($this->inverseOf === null) {
             return;
         }
+
+        RelationName::assertIsNotProperty($this->getModel(), $this->inverseOf);
 
         $relatedModel = reset($result);
 

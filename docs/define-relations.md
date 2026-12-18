@@ -40,6 +40,10 @@ $profileQuery = $user->relationQuery('profile');
 $ordersQuery = $user->relationQuery('orders');
 ```
 
+> [!NOTE]
+> A relation can't have the name of a property of the model, for example of a column of its table. Loading such
+> a relation, or naming it in `with()`, `joinWith()`, `via()` or `inverseOf()`, throws `InvalidArgumentException`.
+
 ### Using `MagicRelationsTrait` (Optional)
 
 Alternatively, you can **optionally** use [MagicRelationsTrait](traits/magic-relations.md) trait to define relations

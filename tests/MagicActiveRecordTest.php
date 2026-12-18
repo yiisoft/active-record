@@ -14,6 +14,7 @@ use Yiisoft\ActiveRecord\Tests\Stubs\MagicActiveRecord\Alpha;
 use Yiisoft\ActiveRecord\Tests\Stubs\MagicActiveRecord\Animal;
 use Yiisoft\ActiveRecord\Tests\Stubs\MagicActiveRecord\Cat;
 use Yiisoft\ActiveRecord\Tests\Stubs\MagicActiveRecord\CategoryWithArrayAccess;
+use Yiisoft\ActiveRecord\Tests\Stubs\MagicActiveRecord\CategoryWithNameRelation;
 use Yiisoft\ActiveRecord\Tests\Stubs\MagicActiveRecord\Customer;
 use Yiisoft\ActiveRecord\Tests\Stubs\MagicActiveRecord\CustomerWithAlias;
 use Yiisoft\ActiveRecord\Tests\Stubs\MagicActiveRecord\CustomerWithProperties;
@@ -1052,5 +1053,42 @@ abstract class MagicActiveRecordTest extends TestCase
         $model['name'] = 'new name';
 
         $this->assertSame('new name', $model->name);
+    }
+
+    public function testPropertyIsReadWhenRelationHasItsName(): void
+    {
+        $category = CategoryWithNameRelation::query()->findByPk(1);
+
+        $this->assertSame('Books', $category->name);
+        $this->assertFalse($category->isRelationPopulated('name'));
+    }
+
+    public function testRelationNamedAsProperty(): void
+    {
+        $category = CategoryWithNameRelation::query()->findByPk(1);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(
+            CategoryWithNameRelation::class . ' has a property named "name", a relation cannot have the same name.',
+        );
+
+        $category->relation('name');
+    }
+
+    public function testRelationNamedAsSelectedColumnAlias(): void
+    {
+        $category = CategoryWithNameRelation::query()
+            ->select(['id', 'name', 'items' => 'id'])
+            ->where(['id' => 1])
+            ->one();
+
+        $this->assertSame(1, (int) $category->items);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(
+            CategoryWithNameRelation::class . ' has a property named "items", a relation cannot have the same name.',
+        );
+
+        $category->relation('items');
     }
 }

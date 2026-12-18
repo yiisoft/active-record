@@ -484,6 +484,8 @@ interface ActiveRecordInterface
      *
      * @param string $name The relation name, for example, `orders` (case-sensitive).
      *
+     * @throws InvalidArgumentException If the record has a property with the same name.
+     *
      * @return array|array[]|self|self[]|null The relation object.
      */
     public function relation(string $name): self|array|null;

@@ -20,6 +20,7 @@ use Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\ArticleComment;
 use Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\Cat;
 use Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\Category;
 use Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\CategoryAfterDelete;
+use Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\CategoryWithNameRelation;
 use Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\Customer;
 use Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\CustomerQuery;
 use Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\CustomerSetValueOnUpdateUpsert;
@@ -2235,6 +2236,94 @@ abstract class ActiveRecordTest extends TestCase
         $this->assertInstanceOf(Category::class, $itemCategory);
         $this->assertSame(2, $itemCategory->getId());
         $this->assertSame('Movies', $itemCategory->getName());
+    }
+
+    public function testLazyRelationNamedAsProperty(): void
+    {
+        $category = CategoryWithNameRelation::query()->findByPk(1);
+
+        try {
+            $category->relation('name');
+            $this->fail('A relation named as a property was loaded.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertSame(
+                CategoryWithNameRelation::class . ' has a property named "name", a relation cannot have the same name.',
+                $exception->getMessage(),
+            );
+        }
+
+        $this->assertFalse($category->isRelationPopulated('name'));
+        $this->assertSame('Books', $category->name);
+    }
+
+    public function testEagerRelationNamedAsProperty(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(
+            CategoryWithNameRelation::class . ' has a property named "name", a relation cannot have the same name.',
+        );
+
+        CategoryWithNameRelation::query()->with('name')->findByPk(1);
+    }
+
+    public function testEagerRelationNamedAsPropertyAsArray(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(
+            CategoryWithNameRelation::class . ' has a property named "name", a relation cannot have the same name.',
+        );
+
+        CategoryWithNameRelation::query()->with('name')->asArray()->all();
+    }
+
+    public function testJoinWithRelationNamedAsProperty(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(
+            CategoryWithNameRelation::class . ' has a property named "name", a relation cannot have the same name.',
+        );
+
+        CategoryWithNameRelation::query()->joinWith('name', false)->all();
+    }
+
+    public function testJoinWithNestedRelationNamedAsProperty(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(
+            CategoryWithNameRelation::class . ' has a property named "name", a relation cannot have the same name.',
+        );
+
+        CategoryWithNameRelation::query()->joinWith('name.category', false)->all();
+    }
+
+    public function testViaRelationNamedAsProperty(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(
+            CategoryWithNameRelation::class . ' has a property named "name", a relation cannot have the same name.',
+        );
+
+        CategoryWithNameRelation::query()->findByPk(1)->relation('orderItems');
+    }
+
+    public function testInverseRelationNamedAsProperty(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(
+            Item::class . ' has a property named "name", a relation cannot have the same name.',
+        );
+
+        CategoryWithNameRelation::query()->findByPk(1)->relation('items');
+    }
+
+    public function testInverseRelationNamedAsPropertyAsArray(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(
+            Item::class . ' has a property named "name", a relation cannot have the same name.',
+        );
+
+        CategoryWithNameRelation::query()->with('items')->asArray()->all();
     }
 
     abstract protected function createFactory(): Factory;
