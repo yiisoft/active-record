@@ -508,6 +508,9 @@ interface ActiveRecordInterface
      * }
      * ```
      *
+     * A relation must not have the name of a property, for example, a column of the table. Such a collision is not
+     * detected and may lead to unexpected behavior.
+     *
      * @param string $name The relation name, for example, `orders` (case-sensitive).
      *
      * @throws InvalidArgumentException
