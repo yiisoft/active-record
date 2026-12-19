@@ -125,6 +125,8 @@ trait ArrayAccessTrait
             unset($this->$offset);
         }
 
-        $this->resetRelation($offset);
+        if ($this->isRelationPopulated($offset)) {
+            $this->resetRelation($offset);
+        }
     }
 }
