@@ -14,6 +14,7 @@ use Yiisoft\ActiveRecord\Tests\Stubs\MagicActiveRecord\Alpha;
 use Yiisoft\ActiveRecord\Tests\Stubs\MagicActiveRecord\Animal;
 use Yiisoft\ActiveRecord\Tests\Stubs\MagicActiveRecord\Cat;
 use Yiisoft\ActiveRecord\Tests\Stubs\MagicActiveRecord\CategoryWithArrayAccess;
+use Yiisoft\ActiveRecord\Tests\Stubs\MagicActiveRecord\CategoryWithNameRelation;
 use Yiisoft\ActiveRecord\Tests\Stubs\MagicActiveRecord\Customer;
 use Yiisoft\ActiveRecord\Tests\Stubs\MagicActiveRecord\CustomerWithAlias;
 use Yiisoft\ActiveRecord\Tests\Stubs\MagicActiveRecord\CustomerWithProperties;
@@ -1052,5 +1053,18 @@ abstract class MagicActiveRecordTest extends TestCase
         $model['name'] = 'new name';
 
         $this->assertSame('new name', $model->name);
+    }
+
+    public function testUnsetRelationNamedAsProperty(): void
+    {
+        $category = CategoryWithNameRelation::query()->findByPk(1);
+
+        $this->assertCount(2, $category->relation('name'));
+        $this->assertSame('Books', $category->name);
+
+        unset($category->name);
+
+        $this->assertNull($category->name);
+        $this->assertFalse($category->isRelationPopulated('name'));
     }
 }

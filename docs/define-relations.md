@@ -40,6 +40,11 @@ $profileQuery = $user->relationQuery('profile');
 $ordersQuery = $user->relationQuery('orders');
 ```
 
+> [!NOTE]
+> A relation must not have the name of a property, for example, a column of the model's table. Such a collision
+> is not detected and may lead to unexpected behavior. For example, `with()` together with `asArray()` replaces
+> the column value in the row with the related rows.
+
 ### Using `MagicRelationsTrait` (Optional)
 
 Alternatively, you can **optionally** use [MagicRelationsTrait](traits/magic-relations.md) trait to define relations
