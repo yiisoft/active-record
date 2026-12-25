@@ -22,7 +22,7 @@ use function property_exists;
 /**
  * Trait to define magic methods to access values of an ActiveRecord instance.
  *
- * @method array relatedRecords()
+ * @method array<string, mixed> relatedRecords()
  * @see AbstractActiveRecord::relatedRecords()
  *
  * @method bool hasDependentRelations(string $propertyName)
@@ -37,12 +37,12 @@ use function property_exists;
  * @method void resetRelation(string $name)
  * @see ActiveRecordInterface::resetRelation()
  *
- * @method ActiveRecordInterface|array|null retrieveRelation(string $name)
+ * @method ActiveRecordInterface|array<string, mixed>|null retrieveRelation(string $name)
  * @see AbstractActiveRecord::retrieveRelation()
  */
 trait MagicPropertiesTrait
 {
-    /** @psalm-var array<string, mixed> $propertyValues */
+    /** @var array<string, mixed> $propertyValues */
     private array $propertyValues = [];
 
     /**
@@ -232,7 +232,7 @@ trait MagicPropertiesTrait
             || $this->hasProperty($name);
     }
 
-    /** @psalm-return array<string, mixed> */
+    /** @return array<string, mixed> */
     protected function propertyValuesInternal(): array
     {
         return array_merge($this->propertyValues, parent::propertyValuesInternal());

@@ -16,7 +16,7 @@ final class BeforeInsert extends AbstractEvent
 {
     /**
      * @param ActiveRecordInterface $model The model that is being inserted.
-     * @param array|null &$properties List of property names or name-values pairs that need to be inserted.
+     * @param mixed[]|null &$properties List of property names or name-values pairs that need to be inserted.
      * If name-value pairs are specified, the values will be used for insertion.
      * If `null`, the properties will be taken from the model.
      */

@@ -17,17 +17,18 @@ use Yiisoft\Db\Schema\Column\ColumnInterface;
 use Yiisoft\Db\Schema\TableSchemaInterface;
 
 /**
- * @psalm-import-type ModelClass from ActiveQuery
- * @psalm-import-type RawFrom from QueryInterface
+ * @phpstan-import-type ModelClass from ActiveQuery
+ * @phpstan-import-type RawFrom from QueryInterface
+ * @phpstan-import-type ParamsType from ConnectionInterface
+ * @phpstan-import-type ActiveQueryResult from ActiveQueryInterface
+ * @phpstan-type RelatedRecords = ActiveQueryResult|array<array-key, ActiveQueryResult|null>
  */
 interface ActiveRecordInterface
 {
     /**
      * Returns the list of property names mapped to column names of the table associated with this active record class.
      *
-     * @return array List of property names.
-     *
-     * @psalm-return string[]
+     * @return string[] List of property names.
      */
     public function propertyNames(): array;
 
@@ -39,10 +40,8 @@ interface ActiveRecordInterface
     /**
      * Create {@see ActiveQueryInterface} instance for the given model class.
      *
-     * @param ActiveRecordInterface|string|null $modelClass The class name of the related record, or an instance
+     * @param ModelClass|null $modelClass The class name of the related record, or an instance
      * of the related record. If `null`, the current model will be used.
-     *
-     * @psalm-param ModelClass|null $modelClass
      */
     public function createQuery(self|string|null $modelClass = null): ActiveQueryInterface;
 
@@ -85,7 +84,7 @@ interface ActiveRecordInterface
      *
      * For a large set of models you might consider using {@see ActiveQuery::each()} to keep memory usage within limits.
      *
-     * @param array $condition The conditions that will be put in the `WHERE` part of the `DELETE` SQL. Please refer to
+     * @param mixed[] $condition The conditions that will be put in the `WHERE` part of the `DELETE` SQL. Please refer to
      * {@see Query::where()} on how to specify this parameter.
      *
      * @throws Exception
@@ -124,16 +123,14 @@ interface ActiveRecordInterface
     /**
      * Returns property values.
      *
-     * @param array|null $names List of property names whose value needs to be returned. Defaults to `null`, meaning all
+     * @param string[]|null $names List of property names whose value needs to be returned. Defaults to `null`, meaning all
      * properties listed in {@see ActiveRecordInterface::propertyNames()} will be returned.
-     * @param array $except List of property names whose value shouldn't be returned.
+     * @param string[] $except List of property names whose value shouldn't be returned.
      *
      * @throws Exception
      * @throws InvalidConfigException
      *
-     * @return array Property values (name => value).
-     *
-     * @psalm-return array<string, mixed>
+     * @return array<string, mixed> Property values (name => value).
      */
     public function propertyValues(?array $names = null, array $except = []): array;
 
@@ -183,7 +180,7 @@ interface ActiveRecordInterface
      *
      * @see ActiveRecordInterface::primaryKeyOldValues()
      *
-     * @psalm-return array<string, float|int|string|bool|null>
+     * @return array<string, float|int|string|null>
      */
     public function primaryKeyOldValues(): array;
 
@@ -201,7 +198,7 @@ interface ActiveRecordInterface
      *
      * @see ActiveRecordInterface::primaryKeyValue()
      *
-     * @psalm-return array<string, float|int|string|bool|null>
+     * @return array<string, float|int|string|null>
      */
     public function primaryKeyValues(): array;
 
@@ -254,7 +251,7 @@ interface ActiveRecordInterface
     /**
      * Returns all populated related records.
      *
-     * @return array An array of related records indexed by relation names.
+     * @return array<string, RelatedRecords|null> An array of related records indexed by relation names.
      *
      * @see ActiveRecordInterface::relationQuery()
      */
@@ -291,16 +288,13 @@ interface ActiveRecordInterface
      *
      * Call methods declared in {@see ActiveQuery} to further customize the relation.
      *
-     * @param ActiveRecordInterface|string $modelClass The class name of the related record, or an instance of
+     * @param ModelClass $modelClass The class name of the related record, or an instance of
      * the related record.
-     * @param array $link The primary-foreign key constraint. The keys of the array refer to the property names of
-     * the record associated with the `$class` model, while the values of the array refer to the corresponding property
-     * names in **this** active record class.
+     * @param array<string, string> $link The primary-foreign key constraint. The keys of the array refer to the
+     * property names of the record associated with the `$class` model, while the values of the array refer to the
+     * corresponding property names in **this** active record class.
      *
      * @return ActiveQueryInterface The relational query object.
-     *
-     * @psalm-param ModelClass $modelClass
-     * @psalm-param array<string, string> $link
      */
     public function hasMany(self|string $modelClass, array $link): ActiveQueryInterface;
 
@@ -328,16 +322,13 @@ interface ActiveRecordInterface
      *
      * Call methods declared in {@see ActiveQuery} to further customize the relation.
      *
-     * @param ActiveRecordInterface|string $modelClass The class name of the related record, or an instance of
+     * @param ModelClass $modelClass The class name of the related record, or an instance of
      * the related record.
-     * @param array $link The primary-foreign key constraint. The keys of the array refer to the property names of
-     * the record associated with the `$class` model, while the values of the array refer to the corresponding property
-     * names in **this** active record class.
+     * @param array<string, string> $link The primary-foreign key constraint. The keys of the array refer to the
+     * property names of the record associated with the `$class` model, while the values of the array refer to the
+     * corresponding property names in **this** active record class.
      *
      * @return ActiveQueryInterface The relational query object.
-     *
-     * @psalm-param ModelClass $modelClass
-     * @psalm-param array<string, string> $link
      */
     public function hasOne(self|string $modelClass, array $link): ActiveQueryInterface;
 
@@ -364,7 +355,7 @@ interface ActiveRecordInterface
      * $customer->insert(['name' => $name, 'email' => $email]);
      * ```
      *
-     * @param array|null $properties List of property names or name-values pairs that need to be inserted.
+     * @param mixed[]|null $properties List of property names or name-values pairs that need to be inserted.
      * If name-value pairs are specified, the corresponding property values will be modified before insertion.
      * Defaults to `null`, meaning all changed property values will be inserted.
      *
@@ -384,7 +375,7 @@ interface ActiveRecordInterface
      * Returns a value indicating whether the given set of property names represents the primary key for this active
      * record.
      *
-     * @param array $keys The set of property names to check.
+     * @param string[] $keys The set of property names to check.
      *
      * @return bool whether The given set of property names represents the primary key for this active record.
      */
@@ -434,11 +425,9 @@ interface ActiveRecordInterface
      *
      * @param string $relationName The relation name, for example, `orders` (case-sensitive).
      * @param self $linkModel The record to be linked with the current one.
-     * @param array $extraColumns More column values to be saved into the junction table. This parameter is only
+     * @param array<string, mixed> $extraColumns More column values to be saved into the junction table. This parameter is only
      * meaningful for a relationship involving a junction table (that's a relation set with
      * {@see ActiveQueryInterface::via()}).
-     *
-     * @psalm-param array<string, mixed> $extraColumns
      */
     public function link(string $relationName, self $linkModel, array $extraColumns = []): void;
 
@@ -448,17 +437,15 @@ interface ActiveRecordInterface
      * Note that this method doesn't check if the relation exists or not.
      *
      * @param string $name The relation name, for example, `orders` (case-sensitive).
-     * @param array|array[]|self|self[]|null $records The related records to be populated into the relation.
+     * @param RelatedRecords|null $records The related records to be populated into the relation.
      */
     public function populateRelation(string $name, array|self|null $records): void;
 
     /**
      * Create {@see ActiveQueryInterface} instance for the given model class.
      *
-     * @param ActiveRecordInterface|string|null $modelClass The class name of the related record, or an instance
+     * @param ModelClass|null $modelClass The class name of the related record, or an instance
      * of the related record. If `null`, the current model class will be used.
-     *
-     * @psalm-param ModelClass|null $modelClass
      */
     public static function query(self|string|null $modelClass = null): ActiveQueryInterface;
 
@@ -473,9 +460,7 @@ interface ActiveRecordInterface
      *
      * Note that an array should be returned even for a table with a single primary key.
      *
-     * @return string[] The primary keys of the associated database table.
-     *
-     * @psalm-return list<string>
+     * @return list<string> The primary keys of the associated database table.
      */
     public function primaryKey(): array;
 
@@ -484,7 +469,7 @@ interface ActiveRecordInterface
      *
      * @param string $name The relation name, for example, `orders` (case-sensitive).
      *
-     * @return array|array[]|self|self[]|null The relation object.
+     * @return RelatedRecords|null The relation object.
      */
     public function relation(string $name): self|array|null;
 
@@ -549,7 +534,7 @@ interface ActiveRecordInterface
      * $customer->save(['name' => $name, 'email' => $email]);
      * ```
      *
-     * @param array|null $properties List of property names or name-values pairs that need to be saved.
+     * @param mixed[]|null $properties List of property names or name-values pairs that need to be saved.
      * If name-value pairs are specified, the corresponding property values will be modified before saving.
      * Defaults to `null`, meaning all changed property values will be saved.
      */
@@ -614,7 +599,7 @@ interface ActiveRecordInterface
      * }
      * ```
      *
-     * @param array|null $properties List of property names or name-values pairs that need to be updated.
+     * @param mixed[]|null $properties List of property names or name-values pairs that need to be updated.
      * If name-value pairs are specified, the corresponding property values will be modified before updating.
      * Defaults to `null`, meaning all changed property values will be updated.
      *
@@ -649,20 +634,18 @@ interface ActiveRecordInterface
      *
      * For a large set of models you might consider using {@see ActiveQuery::each()} to keep memory usage within limits.
      *
-     * @param array $propertyValues Property values (name-value pairs) to be saved into the table.
-     * @param array|string $condition The conditions that will be put in the `WHERE` part of the `UPDATE` SQL.
+     * @param array<string, mixed> $propertyValues Property values (name-value pairs) to be saved into the table.
+     * @param mixed[]|string $condition The conditions that will be put in the `WHERE` part of the `UPDATE` SQL.
      * Please refer to {@see Query::where()} on how to specify this parameter.
-     * @param array|ExpressionInterface|string|null $from The FROM part of the `UPDATE` SQL.
+     * @param RawFrom|null $from The FROM part of the `UPDATE` SQL.
      * Please refer to {@see QueryPartsInterface::from()} on how to specify this parameter.
-     * @param array $params The parameters (name => value) to be bound to the query.
+     * @param ParamsType $params The parameters (name => value) to be bound to the query.
      *
      * @throws InvalidConfigException
      * @throws Throwable if the models can't be unlinked.
      * @throws Exception
      *
      * @return int The number of rows updated.
-     *
-     * @psalm-param RawFrom|null $from
      */
     public function updateAll(array $propertyValues, array|string $condition = [], array|ExpressionInterface|string|null $from = null, array $params = []): int;
 
@@ -694,10 +677,10 @@ interface ActiveRecordInterface
      * );
      * ```
      *
-     * @param array|null $insertProperties List of property names or name-values pairs that need to be inserted.
+     * @param mixed[]|null $insertProperties List of property names or name-values pairs that need to be inserted.
      * If name-value pairs are specified, the values will be used for insertion.
      * Defaults to `null`, meaning all changed property values will be inserted.
-     * @param array|bool $updateProperties List of property names or name-values pairs that need to be updated
+     * @param mixed[]|bool $updateProperties List of property names or name-values pairs that need to be updated
      * if the record already exists. If name-value pairs are specified, the values will be used for update.
      * Also available a boolean value:
      * - `true` the record values will be updated to match the inserted property values;
@@ -753,10 +736,8 @@ interface ActiveRecordInterface
      * $post->updateCounters(['view_count' => 1]);
      * ```
      *
-     * @param array $counters The counters to be updated (property name => increment value), use negative values if you
+     * @param array<string, int> $counters The counters to be updated (property name => increment value), use negative values if you
      * want to decrement the counters.
-     *
-     * @psalm-param array<string, int> $counters
      *
      * @see ActiveRecordInterface::updateAllCounters()
      */
@@ -774,20 +755,17 @@ interface ActiveRecordInterface
      *
      * Note that this method will not trigger any events.
      *
-     * @param array $counters The counters to be updated (property name => increment value).
+     * @param array<string, int> $counters The counters to be updated (property name => increment value).
      * Use negative values if you want to decrement the counters.
-     * @param array|string $condition The conditions that will be put in the `WHERE` part of the `UPDATE` SQL.
+     * @param mixed[]|string $condition The conditions that will be put in the `WHERE` part of the `UPDATE` SQL.
      * Please refer to {@see Query::where()} on how to specify this parameter.
-     * @param array|ExpressionInterface|string|null $from The FROM part of the `UPDATE` SQL.
+     * @param RawFrom|null $from The FROM part of the `UPDATE` SQL.
      * Please refer to {@see QueryPartsInterface::from()} on how to specify this parameter.
-     * @param array $params The parameters (name => value) to be bound to the query.
+     * @param ParamsType $params The parameters (name => value) to be bound to the query.
      *
      * Do not name the parameters as `:bp0`, `:bp1`, etc., because they are used internally by this method.
      *
      * @return int The number of rows updated.
-     *
-     * @psalm-param array<string, int> $counters
-     * @psalm-param RawFrom|null $from
      */
     public function updateAllCounters(
         array $counters,
@@ -799,7 +777,7 @@ interface ActiveRecordInterface
     /**
      * Returns the old property values.
      *
-     * @return array The old property values (name-value pairs).
+     * @return array<string, mixed> The old property values (name-value pairs).
      */
     public function oldValues(): array;
 
@@ -808,12 +786,10 @@ interface ActiveRecordInterface
      *
      * The comparison of new and old values uses `===`.
      *
-     * @param array|null $propertyNames The names of the properties whose values may be returned if they're changed
+     * @param string[]|null $propertyNames The names of the properties whose values may be returned if they're changed
      * recently. If `null`, {@see ActiveRecordInterface::propertyNames()} will be used.
      *
-     * @return array The changed property values (name-value pairs).
-     *
-     * @psalm-return array<string, mixed>
+     * @return array<string, mixed> The changed property values (name-value pairs).
      */
     public function newValues(?array $propertyNames = null): array;
 
@@ -834,23 +810,19 @@ interface ActiveRecordInterface
      * database.
      * It's mainly used by {@see ActiveQuery} to populate the query results into active records.
      *
-     * @param array|object $row Property values (name => value).
+     * @param array<string, mixed>|object $row Property values (name => value).
      *
      * @throws Exception
      * @throws InvalidConfigException
-     *
-     * @psalm-param array<string, mixed>|object $row
      */
     public function populateRecord(array|object $row): static;
 
     /**
      * Sets the property values in a massive way.
      *
-     * @param array $values Property values (name => value) to be assigned to the model.
+     * @param array<string, mixed> $values Property values (name => value) to be assigned to the model.
      *
      * @see ActiveRecordInterface::propertyNames()
-     *
-     * @psalm-param array<string, mixed> $values
      */
     public function populateProperties(array $values): void;
 
@@ -870,7 +842,7 @@ interface ActiveRecordInterface
      *
      * All existing old property values will be discarded.
      *
-     * @param array|null $propertyValues Old property values (name => value) to be set. If set to `null` this record
+     * @param array<string, mixed>|null $propertyValues Old property values (name => value) to be set. If set to `null` this record
      * is {@see ActiveRecordInterface::isNew()}.
      */
     public function assignOldValues(?array $propertyValues = null): void;

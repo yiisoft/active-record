@@ -22,8 +22,9 @@ use Yiisoft\Definitions\Exception\NotInstantiableException;
  * That are methods for all normal queries that return active records but also relational queries in which the query
  * represents a relation between two active record classes and will return related records only.
  *
- * @psalm-type Via = array{string, ActiveQueryInterface, bool}|ActiveQueryInterface
- * @psalm-type ActiveQueryResult = ActiveRecordInterface|array<string, mixed>
+ * @phpstan-type Via = array{string, ActiveQueryInterface, bool}|ActiveQueryInterface
+ * @phpstan-type ActiveQueryResult = ActiveRecordInterface|array<string, mixed>
+ * @phpstan-import-type ParamsType from \Yiisoft\Db\Connection\ConnectionInterface
  */
 interface ActiveQueryInterface extends QueryInterface
 {
@@ -34,12 +35,10 @@ interface ActiveQueryInterface extends QueryInterface
      * @throws InvalidConfigException
      * @throws Throwable
      *
-     * @return ActiveRecordInterface[]|array[] All rows of the query result. Each array element is an `array` or
+     * @return ActiveQueryResult[] All rows of the query result. Each array element is an `array` or
      * instance of {@see ActiveRecordInterface} representing a row of data, depends
      * on {@see ActiveQueryInterface::isAsArray()} result.
      * Empty array if the query results in nothing.
-     *
-     * @psalm-return array<ActiveRecordInterface|array>
      */
     public function all(): array;
 
@@ -89,14 +88,15 @@ interface ActiveQueryInterface extends QueryInterface
      * Customer::query()->with('orders')->with('country')->all();
      * ```
      *
-     * @param array|string ...$with A list of relation names or relation definitions.
+     * @param array<string|callable(ActiveQueryInterface):void|null>|string ...$with A list of relation names or relation
+     * definitions.
      *
      * @return static The query object itself.
      */
     public function with(array|string ...$with): static;
 
     /**
-     * @return array A list of relations that this query should be performed with.
+     * @return array<string|callable(ActiveQueryInterface):void|null> A list of relations that this query should be performed with.
      */
     public function getWith(): array;
 
@@ -140,7 +140,7 @@ interface ActiveQueryInterface extends QueryInterface
     public function resetVia(): static;
 
     /**
-     * @return array|ExpressionInterface|string|null the join condition to be used when this query is used in a relational context.
+     * @return mixed[]|ExpressionInterface|string|null the join condition to be used when this query is used in a relational context.
      *
      * The condition will be used in the ON part when {@see ActiveQueryInterface::joinWith()} is called. Otherwise,
      * the condition will be used in the `WHERE` part of a query.
@@ -152,8 +152,7 @@ interface ActiveQueryInterface extends QueryInterface
     public function getOn(): array|ExpressionInterface|string|null;
 
     /**
-     * @return array A list of relations that this query should be joined with.
-     * @psalm-return list<JoinWith>
+     * @return list<JoinWith> A list of relations that this query should be joined with.
      */
     public function getJoinsWith(): array;
 
@@ -175,8 +174,8 @@ interface ActiveQueryInterface extends QueryInterface
      * Note: Relations specified in `$with` cannot have `GROUP BY`, `HAVING`, or `UNION` clauses. Using these clauses
      * will result in a {@see \LogicException}.
      *
-     * @param array|string $with The relations to be joined. This can either be a string, representing a relation name
-     * or an array with the following semantics:
+     * @param array<string|callable(ActiveQueryInterface):void>|string $with The relations to be joined. This can either
+     * be a string, representing a relation name or an array with the following semantics:
      *
      * - Each array element represents a single relation.
      * - You may specify the relation name as the array key and give anonymous functions that can be used to change the
@@ -206,17 +205,14 @@ interface ActiveQueryInterface extends QueryInterface
      * $order = Order::query();
      * $orderQuery->joinWith(['books b'], true, 'INNER JOIN')->where(['b.category' => 'Science fiction'])->all();
      * ```
-     * @param array|bool $eagerLoading Whether to eager load the relations specified in `$with`. When this is boolean.
+     * @param string[]|bool $eagerLoading Whether to eager load the relations specified in `$with`. When this is boolean.
      * It applies to all relations specified in `$with`. Use an array to explicitly list which relations in `$with` a
      * need to be eagerly loaded.
      * Note: This doesn't mean that the relations are populated from the query result. An
      * extra query will still be performed to bring in the related data. Defaults to `true`.
-     * @param array|string $joinType The join type of the relations specified in `$with`. When this is a string, it
-     * applies to all relations specified in `$with`. Use an array in the format of `relationName => joinType` to
-     * specify different join types for different relations.
-     *
-     * @psalm-param array<string|callable(ActiveQueryInterface):void>|string $with
-     * @psalm-param array<string,string>|string $joinType
+     * @param array<string,string>|string $joinType The join type of the relations specified in `$with`. When this is a
+     * string, it applies to all relations specified in `$with`. Use an array in the format of `relationName => joinType`
+     * to specify different join types for different relations.
      */
     public function joinWith(
         array|string $with,
@@ -233,14 +229,12 @@ interface ActiveQueryInterface extends QueryInterface
      *
      * Please refer to {@see ActiveQueryInterface::joinWith()} for detailed usage of this method.
      *
-     * @param array|string $with The relations to be joined with.
-     * @param array|bool $eagerLoading Whether to eager load the relations.
+     * @param array<string|callable(ActiveQueryInterface):void>|string $with The relations to be joined with.
+     * @param string[]|bool $eagerLoading Whether to eager load the relations.
      * Note: That this doesn't mean that the relations are populated from the query result.
      * An extra query will still be performed to bring in the related data.
      *
      * @see ActiveQueryInterface::joinWith()
-     *
-     * @psalm-param array<string|callable(ActiveQueryInterface):void>|string $with
      */
     public function innerJoinWith(array|string $with, array|bool $eagerLoading = true): static;
 
@@ -264,9 +258,9 @@ interface ActiveQueryInterface extends QueryInterface
      * These only fields of the related table can be used in the condition.
      * Trying to access fields of the primary record will cause an error in a non-join-query.
      *
-     * @param array|ExpressionInterface|string $condition The ON condition. Please refer to {@see Query::where()} on
+     * @param mixed[]|ExpressionInterface|string $condition The ON condition. Please refer to {@see Query::where()} on
      * how to specify this parameter.
-     * @param array $params The parameters (name => value) to be bound to the query.
+     * @param ParamsType $params The parameters (name => value) to be bound to the query.
      */
     public function on(array|ExpressionInterface|string $condition, array $params = []): static;
 
@@ -275,9 +269,9 @@ interface ActiveQueryInterface extends QueryInterface
      *
      * The new condition and the existing one will be joined using the `AND` operator.
      *
-     * @param array|ExpressionInterface|string $condition The new `ON` condition. Please refer
+     * @param mixed[]|ExpressionInterface|string $condition The new `ON` condition. Please refer
      * to {@see Query::where()} on how to specify this parameter.
-     * @param array $params the parameters (name => value) to be bound to the query.
+     * @param ParamsType $params the parameters (name => value) to be bound to the query.
      *
      * @see ActiveQueryInterface::on()
      * @see ActiveQueryInterface::orOn()
@@ -289,9 +283,9 @@ interface ActiveQueryInterface extends QueryInterface
      *
      * The new condition and the existing one will be joined using the `OR` operator.
      *
-     * @param array|ExpressionInterface|string $condition The new `ON` condition. Please refer
+     * @param mixed[]|ExpressionInterface|string $condition The new `ON` condition. Please refer
      * to {@see Query::where()} on how to specify this parameter.
-     * @param array $params The parameters (name => value) to be bound to the query.
+     * @param ParamsType $params The parameters (name => value) to be bound to the query.
      *
      * @see ActiveQueryInterface::on()
      * @see ActiveQueryInterface::andOn()
@@ -311,13 +305,11 @@ interface ActiveQueryInterface extends QueryInterface
      * ```
      *
      * @param string $tableName The name of the junction table.
-     * @param string[] $link The link between the junction table and the table associated
+     * @param array<string,string> $link The link between the junction table and the table associated
      * with {@see ActiveQueryInterface::primaryModel()}. The keys of the array represent the columns in the
      * junction table, and the values represent the columns in the {@see ActiveQueryInterface::primaryModel()} table.
      * @param callable|null $callable A PHP callback for customizing the relation associated with the junction table.
      * Its signature should be `function($query)`, where `$query` is the query to be customized.
-     *
-     * @psalm-param array<string,string> $link
      *
      * @see ActiveQueryInterface::via()
      */
@@ -365,16 +357,13 @@ interface ActiveQueryInterface extends QueryInterface
      * This method is internally used to convert the data fetched from a database into the format as required by this
      * query.
      *
-     * @param array[] $rows The raw query result from a database.
+     * @param list<array<string, mixed>> $rows The raw query result from a database.
      *
-     * @return ActiveRecordInterface[]|array[] The converted query result.
-     *
-     * @psalm-param list<array<string, mixed>> $rows
-     * @psalm-return (
+     * @return (
      *     $rows is non-empty-list<array<string, mixed>>
      *         ? non-empty-list<ActiveQueryResult>
      *         : list<ActiveQueryResult>
-     * )
+     * ) The converted query result.
      */
     public function populate(array $rows): array;
 
@@ -445,7 +434,7 @@ interface ActiveQueryInterface extends QueryInterface
      * @throws ReflectionException
      * @throws Throwable if the relation is invalid.
      *
-     * @return ActiveRecordInterface|ActiveRecordInterface[]|array|array[]|null the related record(s).
+     * @return ActiveQueryResult|ActiveQueryResult[]|null the related record(s).
      */
     public function relatedRecords(): ActiveRecordInterface|array|null;
 
@@ -474,6 +463,8 @@ interface ActiveQueryInterface extends QueryInterface
      * If you need to pass user input to this method, make sure the input value is scalar or in case of array, make sure
      * the array values are scalar:
      *
+     * @param float|int|string|array<array-key, float|int|string|null> $values The primary key value or values.
+     *
      * ```php
      * public function actionView(ServerRequestInterface $request)
      * {
@@ -483,6 +474,8 @@ interface ActiveQueryInterface extends QueryInterface
      *     $customer = $customerQuery->findByPk($id);
      * }
      * ```
+     *
+     * @return ActiveRecordInterface|array<string, mixed>|null
      */
     public function findByPk(array|float|int|string $values): array|ActiveRecordInterface|null;
 
@@ -500,13 +493,11 @@ interface ActiveQueryInterface extends QueryInterface
     /**
      * It's used to set the query options for the query.
      *
-     * @param string[] $value The columns of the primary and foreign tables that establish a relation.
+     * @param array<string, string> $value The columns of the primary and foreign tables that establish a relation.
      * The array keys must be columns of the table for this relation, and the array values must be the corresponding
      * columns from the primary table.
      * Don't prefix or quote the column names as Yii will do this automatically.
      * This property is only used in relational context.
-     *
-     * @psalm-param array<string, string> $value
      */
     public function link(array $value): static;
 
@@ -521,27 +512,23 @@ interface ActiveQueryInterface extends QueryInterface
     public function multiple(bool $value): static;
 
     /**
-     * @return ActiveQueryInterface|array|null The query associated with the junction table.
+     * @return Via|null The query associated with the junction table.
      * Please call {@see ActiveQueryInterface::via()} to set this property instead of directly setting it.
      *
      * This property is only used in relational context.
      *
      * @see ActiveQueryInterface::via()
-     *
-     * @psalm-return Via|null
      */
     public function getVia(): array|self|null;
 
     /**
-     * @return string[] The columns of the primary and foreign tables that establish a relation.
+     * @return array<string,string> The columns of the primary and foreign tables that establish a relation.
      *
      * The array keys must be columns of the table for this relation, and the array values must be the corresponding
      * columns from the primary table.
      *
      * Don't prefix or quote the column names. Yii does that automatically. This property is only used in
      * relational context.
-     *
-     * @psalm-return array<string,string>
      */
     public function getLink(): array;
 
@@ -579,7 +566,7 @@ interface ActiveQueryInterface extends QueryInterface
      * @throws ReflectionException
      * @throws Throwable
      *
-     * @return ActiveRecordInterface|array|null The first row as an `array` or instance of {@see ActiveRecordInterface}
+     * @return ActiveQueryResult|null The first row as an `array` or instance of {@see ActiveRecordInterface}
      * of the query result, depends on {@see ActiveQueryInterface::isAsArray()} result. `null` if the query results in nothing.
      */
     public function one(): array|ActiveRecordInterface|null;
@@ -588,15 +575,13 @@ interface ActiveQueryInterface extends QueryInterface
      * Finds the related records and populates them into the primary models.
      *
      * @param string $name The relation name.
-     * @param ActiveRecordInterface[]|array[] $primaryModels Primary models.
+     * @param non-empty-list<ActiveQueryResult> $primaryModels Primary models.
+     * @param-out non-empty-list<ActiveQueryResult> $primaryModels
      *
      * @throws Exception
      * @throws InvalidArgumentException|InvalidConfigException|NotSupportedException|Throwable If
      * {@see ActiveQueryInterface::link()} is invalid.
-     * @return ActiveRecordInterface[]|array[] The related models.
-     *
-     * @psalm-param non-empty-list<ActiveQueryResult> $primaryModels
-     * @psalm-param-out non-empty-list<ActiveQueryResult> $primaryModels
+     * @return ActiveQueryResult[] The related models.
      */
     public function populateRelation(string $name, array &$primaryModels): array;
 }

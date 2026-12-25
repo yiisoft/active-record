@@ -25,8 +25,8 @@ use function substr;
  *
  * Array manipulation methods for ActiveRecord.
  *
- * @psalm-type Row = ActiveRecordInterface|array
- * @psalm-import-type IndexBy from QueryInterface
+ * @phpstan-type Row = ActiveRecordInterface|array<string, mixed>
+ * @phpstan-import-type IndexBy from QueryInterface
  */
 final class ArArrayHelper
 {
@@ -46,10 +46,10 @@ final class ArArrayHelper
      * // the result is: ['123', '345']
      * ```
      *
-     * @param ActiveRecordInterface[]|array[] $array Array to extract values from.
+     * @param array<ActiveRecordInterface|array<string, mixed>> $array Array to extract values from.
      * @param string $name The column name.
      *
-     * @return array The list of column values.
+     * @return mixed[] The list of column values.
      */
     public static function getColumn(array $array, string $name): array
     {
@@ -85,7 +85,7 @@ final class ArArrayHelper
      * $street = ArArrayHelper::getValue($users, 'address.street');
      * ```
      *
-     * @param ActiveRecordInterface|array $array Array or an {@see ActiveRecordInterface} instance to extract value from.
+     * @param ActiveRecordInterface|mixed[] $array Array or an {@see ActiveRecordInterface} instance to extract value from.
      * @param string $key Key name of the array element or a property or relation name
      * of the {@see ActiveRecordInterface} instance.
      * @param mixed|null $default The default value to be returned if the specified `$key` doesn't exist.
@@ -100,7 +100,6 @@ final class ArArrayHelper
             }
 
             if (property_exists($array, $key)) {
-                /** @psalm-suppress PossiblyNullFunctionCall */
                 return (Closure::bind(fn(): mixed => $this->$key, $array, $array))();
             }
 
@@ -142,16 +141,12 @@ final class ArArrayHelper
      * // the result is: ['123' => ['id' => '123', 'data' => 'abc'], '345' => ['id' => '345', 'data' => 'def']]
      * ```
      *
-     * @param ActiveRecordInterface[]|array[] $rows Array to populate.
-     * @param Closure|string|null $indexBy The column name or anonymous function that specifies the index by which to
+     * @template TRow of Row
+     * @param array<TRow> $rows Array to populate.
+     * @param IndexBy|null $indexBy The column name or anonymous function that specifies the index by which to
      * populate the array of rows.
      *
-     * @return ActiveRecordInterface[]|array[]
-     *
-     * @psalm-template TRow of Row
-     * @psalm-param array<TRow> $rows
-     * @psalm-param IndexBy|null $indexBy
-     * @psalm-return ($rows is non-empty-array<TRow> ? non-empty-array<TRow> : array<TRow>)
+     * @return ($rows is non-empty-array<TRow> ? non-empty-array<TRow> : array<TRow>)
      */
     public static function index(array $rows, Closure|string|null $indexBy = null): array
     {
@@ -166,7 +161,7 @@ final class ArArrayHelper
         $result = [];
 
         foreach ($rows as $row) {
-            $result[(string) self::getValueByPath($row, $indexBy)] = $row;
+            $result[(string) self::getValueByPath($row, $indexBy)] = $row; // @phpstan-ignore cast.string
         }
 
         return $result;
@@ -175,12 +170,9 @@ final class ArArrayHelper
     /**
      * Converts an object into an array.
      *
-     * @param array|object $object The object to be converted into an array.
+     * @param array<string, mixed>|object $object The object to be converted into an array.
      *
-     * @return array The array representation of the object.
-     *
-     * @psalm-param array<string, mixed>|object $object
-     * @psalm-return array<string, mixed>
+     * @return array<string, mixed> The array representation of the object.
      */
     public static function toArray(array|object $object): array
     {
@@ -194,11 +186,12 @@ final class ArArrayHelper
 
         if ($object instanceof Traversable) {
             /**
-             * @psalm-var array<string, mixed> We assume that the traversable object yields string keys.
+             * @var array<string, mixed> We assume that the traversable object yields string keys.
              */
             return iterator_to_array($object);
         }
 
+        /** @var array<string, mixed> */
         return get_object_vars($object);
     }
 
@@ -207,13 +200,13 @@ final class ArArrayHelper
      *
      * @param ActiveRecordInterface $model The ActiveRecord model instance.
      *
-     * @psalm-return array<string, mixed>
+     * @return array<string, mixed>
      *
      * @see https://www.php.net/manual/en/language.types.array.php#language.types.array.casting
      */
     public static function propertyValues(ActiveRecordInterface $model): array
     {
-        /** @psalm-var array<string, mixed> $data */
+        /** @var array<string, mixed> $data */
         $data = (array) $model;
         unset(
             $data["\0Yiisoft\ActiveRecord\AbstractActiveRecord\0oldValues"],

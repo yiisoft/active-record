@@ -39,6 +39,9 @@ use Yiisoft\Db\Query\Query;
  *
  * $users = User::findBySql('SELECT * FROM customer')->all();
  * ```
+ *
+ * @phpstan-import-type ActiveQueryResult from \Yiisoft\ActiveRecord\ActiveQueryInterface
+ * @phpstan-import-type ParamsType from \Yiisoft\Db\Connection\ConnectionInterface
  */
 trait RepositoryTrait
 {
@@ -47,9 +50,9 @@ trait RepositoryTrait
      * If the `$condition` parameter is not null, it calls {@see ActiveQueryInterface::andWhere()} method.
      * Do not to pass user input to this method, use {@see RepositoryTrait::findByPk()} instead.
      *
-     * @param array|ExpressionInterface|string|null $condition The condition to be applied to the query where clause.
+     * @param mixed[]|ExpressionInterface|string|null $condition The condition to be applied to the query where clause.
      * No condition is applied if `null` (by default).
-     * @param array $params The parameters to be bound to the SQL statement during execution.
+     * @param ParamsType $params The parameters to be bound to the SQL statement during execution.
      */
     public static function find(array|string|ExpressionInterface|null $condition = null, array $params = []): ActiveQueryInterface
     {
@@ -94,11 +97,11 @@ trait RepositoryTrait
      * $post = Post::findByPk($id);
      * ```
      *
-     * @param array|ExpressionInterface|string|null $condition The condition to be applied to the query where clause.
+     * @param mixed[]|ExpressionInterface|string|null $condition The condition to be applied to the query where clause.
      * Returns all records if `null` (by default).
-     * @param array $params The parameters to be bound to the SQL statement during execution.
+     * @param ParamsType $params The parameters to be bound to the SQL statement during execution.
      *
-     * @return ActiveRecordInterface[]|array[] An array of ActiveRecord instance, or an empty array if nothing matches.
+     * @return ActiveQueryResult[] An array of ActiveRecord instance, or an empty array if nothing matches.
      */
     public static function findAll(array|string|ExpressionInterface|null $condition = null, array $params = []): array
     {
@@ -112,13 +115,13 @@ trait RepositoryTrait
      * $customers = Customer::findAllOrFail(['is_active' => true]);
      * ```
      *
-     * @param array|ExpressionInterface|string|null $condition The condition to be applied to the query where clause.
+     * @param mixed[]|ExpressionInterface|string|null $condition The condition to be applied to the query where clause.
      * Returns all records if `null` (by default).
-     * @param array $params The parameters to be bound to the SQL statement during execution.
+     * @param ParamsType $params The parameters to be bound to the SQL statement during execution.
      *
      * @throws NotFoundException
      *
-     * @return ActiveRecordInterface[]|array[] An array of ActiveRecord instance, or throws {@see NotFoundException}
+     * @return ActiveQueryResult[] An array of ActiveRecord instance, or throws {@see NotFoundException}
      * if nothing matches.
      */
     public static function findAllOrFail(array|string|ExpressionInterface|null $condition = null, array $params = []): array
@@ -156,9 +159,9 @@ trait RepositoryTrait
      * }
      * ```
      *
-     * @param array|float|int|string $values The primary key value(s) to find the record.
+     * @param float|int|string|array<array-key, float|int|string|null> $values The primary key value(s) to find the record.
      *
-     * @return ActiveRecordInterface|array|null Instance matching the primary key value(s), or `null` if nothing matches.
+     * @return ActiveQueryResult|null Instance matching the primary key value(s), or `null` if nothing matches.
      */
     public static function findByPk(array|float|int|string $values): array|ActiveRecordInterface|null
     {
@@ -172,11 +175,11 @@ trait RepositoryTrait
      * $customer = Customer::findByPkOrFail(1);
      * ```
      *
-     * @param array|float|int|string $values The primary key value(s) to find the record.
+     * @param float|int|string|array<array-key, float|int|string|null> $values The primary key value(s) to find the record.
      *
      * @throws NotFoundException
      *
-     * @return ActiveRecordInterface|array|null Instance matching the primary key value(s),
+     * @return ActiveQueryResult|null Instance matching the primary key value(s),
      * or throws {@see NotFoundException} if nothing matches.
      */
     public static function findByPkOrFail(array|float|int|string $values): array|ActiveRecordInterface|null
@@ -201,7 +204,7 @@ trait RepositoryTrait
      * ```
      *
      * @param string $sql The SQL statement to be executed.
-     * @param array $params The parameters to be bound to the SQL statement during execution.
+     * @param ParamsType $params The parameters to be bound to the SQL statement during execution.
      *
      * @return ActiveQueryInterface The newly created {@see ActiveQueryInterface} instance.
      */
@@ -242,11 +245,11 @@ trait RepositoryTrait
      * $post = Post::findByPk($id);
      * ```
      *
-     * @param array|ExpressionInterface|string|null $condition The condition to be applied to the query where clause.
+     * @param mixed[]|ExpressionInterface|string|null $condition The condition to be applied to the query where clause.
      * Returns the first record if `null` (by default).
-     * @param array $params The parameters to be bound to the SQL statement during execution.
+     * @param ParamsType $params The parameters to be bound to the SQL statement during execution.
      *
-     * @return ActiveRecordInterface|array|null Instance matching the condition, or `null` if nothing matches.
+     * @return ActiveQueryResult|null Instance matching the condition, or `null` if nothing matches.
      */
     public static function findOne(
         array|string|ExpressionInterface|null $condition = null,
@@ -262,13 +265,13 @@ trait RepositoryTrait
      * $customer = Customer::findOneOrFail(['id' => 1]);
      * ```
      *
-     * @param array|ExpressionInterface|string|null $condition The condition to be applied to the query where clause.
+     * @param mixed[]|ExpressionInterface|string|null $condition The condition to be applied to the query where clause.
      * Returns the first record if `null` (by default).
-     * @param array $params The parameters to be bound to the SQL statement during execution.
+     * @param ParamsType $params The parameters to be bound to the SQL statement during execution.
      *
      * @throws NotFoundException
      *
-     * @return ActiveRecordInterface|array|null Instance matching the condition, or throws {@see NotFoundException}
+     * @return ActiveQueryResult|null Instance matching the condition, or throws {@see NotFoundException}
      * if nothing matches.
      */
     public static function findOneOrFail(

@@ -13,16 +13,14 @@ use Yiisoft\ActiveRecord\ActiveRecordInterface;
 final class JunctionRowsFinder
 {
     /**
-     * @param ActiveRecordInterface[]|array[] $models Either array of AR instances or arrays.
-     * @return array[]
-     *
-     * @psalm-param array<ActiveRecordInterface|array> $models
+     * @param array<ActiveRecordInterface|array<string, mixed>> $models Either array of AR instances or arrays.
+     * @return array<string, mixed>[]
      */
     public static function find(ActiveQueryInterface $query, array $models): array
     {
         ModelRelationFilter::apply($query, $models);
 
-        /** @var array[] */
+        /** @var array<string, mixed>[] */
         return $query->asArray()->all();
     }
 }

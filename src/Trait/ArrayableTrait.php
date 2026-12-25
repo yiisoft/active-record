@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Yiisoft\ActiveRecord\Trait;
 
-use Closure;
 use Yiisoft\ActiveRecord\AbstractActiveRecord;
 use Yiisoft\ActiveRecord\ActiveRecordInterface;
 use Yiisoft\Arrays\ArrayableInterface;
@@ -18,10 +17,10 @@ use function array_keys;
  * @method string[] propertyNames()
  * @see ActiveRecordInterface::propertyNames()
  *
- * @method array relatedRecords()
+ * @method array<string, mixed> relatedRecords()
  * @see AbstractActiveRecord::relatedRecords()
  *
- * @psalm-import-type FieldsArray from ArrayableInterface
+ * @phpstan-import-type FieldsArray from ArrayableInterface
  */
 trait ArrayableTrait
 {
@@ -40,10 +39,8 @@ trait ArrayableTrait
      *
      * You may override this method to return a list of expandable fields.
      *
-     * @return (Closure|string)[] The list of expandable field names or field definitions. Please refer
+     * @return FieldsArray The list of expandable field names or field definitions. Please refer
      * to {@see ArrayableTrait::fields()} on the format of the return value.
-     *
-     * @psalm-return FieldsArray
      */
     public function extraFields(): array
     {
@@ -94,9 +91,7 @@ trait ArrayableTrait
      *
      * The default implementation returns the names of the properties of this record indexed by themselves.
      *
-     * @return (Closure|string)[] The list of field names or field definitions.
-     *
-     * @psalm-return FieldsArray
+     * @return FieldsArray The list of field names or field definitions.
      */
     public function fields(): array
     {

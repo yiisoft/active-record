@@ -22,13 +22,13 @@ use function property_exists;
  * @method void set(string $name, mixed $value)
  * @see ActiveRecordInterface::set()
  *
- * @method ActiveRecordInterface|array|null relation(string $name)
+ * @method ActiveRecordInterface|array<string, mixed>|null relation(string $name)
  * @see ActiveRecordInterface::relation()
  *
  * @method bool isRelationPopulated(string $name)
  * @see ActiveRecordInterface::isRelationPopulated()
  *
- * @method void populateRelation(string $name, ActiveRecordInterface|array|null $record)
+ * @method void populateRelation(string $name, mixed[]|ActiveRecordInterface|null $record)
  * @see ActiveRecordInterface::populateRelation()
  *
  * @method void resetRelation(string $name)

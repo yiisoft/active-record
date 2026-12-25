@@ -47,15 +47,18 @@ use function strtolower;
  *
  * See {@see ActiveRecord} for a concrete implementation.
  *
- * @psalm-import-type ModelClass from ActiveQuery
- * @psalm-import-type RawFrom from QueryInterface
+ * @phpstan-import-type ModelClass from ActiveQuery
+ * @phpstan-import-type RawFrom from QueryInterface
+ * @phpstan-import-type ParamsType from ConnectionInterface
+ * @phpstan-import-type ActiveQueryResult from ActiveQueryInterface
+ * @phpstan-import-type RelatedRecords from ActiveRecordInterface
  */
 abstract class AbstractActiveRecord implements ActiveRecordInterface
 {
+    /** @var array<string, mixed>|null */
     private ?array $oldValues = null;
     /**
-     * @var ActiveRecordInterface[]|ActiveRecordInterface[][]|array[]|array[][]
-     * @psalm-var array<string, ActiveRecordInterface|ActiveRecordInterface[]|array|array[]|null>
+     * @var array<string, RelatedRecords|null>
      */
     private array $related = [];
     /** @var string[][] */
@@ -73,6 +76,10 @@ abstract class AbstractActiveRecord implements ActiveRecordInterface
         return $this->deleteInternal();
     }
 
+    /**
+     * @param mixed[] $condition
+     * @param ParamsType $params
+     */
     public function deleteAll(array $condition = [], array $params = []): int
     {
         $command = $this->db()->createCommand();
@@ -172,11 +179,13 @@ abstract class AbstractActiveRecord implements ActiveRecordInterface
 
         $values = [];
         foreach ($keys as $name) {
-            /**
-             * @var bool|float|int|string|null We assume primary key old values always are scalar or null.
-             */
             $values[$name] = $this->oldValues[$name] ?? null;
         }
+
+        /**
+         * We assume primary key old values always are float, int, string or null.
+         * @var array<string, float|int|string|null> $values
+         */
         return $values;
     }
 
@@ -212,11 +221,13 @@ abstract class AbstractActiveRecord implements ActiveRecordInterface
 
         $values = [];
         foreach ($keys as $name) {
-            /**
-             * @var bool|float|int|string|null We assume primary key old values always are scalar or null.
-             */
             $values[$name] = $this->get($name);
         }
+
+        /**
+         * We assume primary key old values always are float, int, string or null.
+         * @var array<string, float|int|string|null> $values
+         */
         return $values;
     }
 
@@ -367,10 +378,6 @@ abstract class AbstractActiveRecord implements ActiveRecordInterface
         if (!$relation->isMultiple()) {
             $this->related[$relationName] = $linkModel;
         } elseif (isset($this->related[$relationName])) {
-            /**
-             * Related records are already an array.
-             * @psalm-var array<string, ActiveRecordInterface[]|array[]> $this->related[$relationName]
-             */
             $indexBy = $relation->getIndexBy();
             if ($indexBy !== null) {
                 /**
@@ -381,10 +388,10 @@ abstract class AbstractActiveRecord implements ActiveRecordInterface
                     ? $indexBy($linkModel)
                     : $linkModel->get($indexBy);
                 if ($index !== null) {
-                    $this->related[$relationName][$index] = $linkModel;
+                    $this->related[$relationName][$index] = $linkModel; // @phpstan-ignore offsetAccess.nonOffsetAccessible
                 }
             } else {
-                $this->related[$relationName][] = $linkModel;
+                $this->related[$relationName][] = $linkModel; // @phpstan-ignore offsetAccess.nonOffsetAccessible
             }
         }
     }
@@ -555,10 +562,7 @@ abstract class AbstractActiveRecord implements ActiveRecordInterface
         $this->updateAllCounters($counters, $this->primaryKeyOldValues());
 
         foreach ($counters as $name => $value) {
-            /**
-             * @psalm-suppress MixedOperand We assume that the counter value is always an integer.
-             */
-            $value += $this->get($name) ?? 0;
+            $value += $this->get($name) ?? 0; // @phpstan-ignore assignOp.invalid
             $this->populateProperty($name, $value);
             $this->oldValues[$name] = $value;
         }
@@ -653,11 +657,11 @@ abstract class AbstractActiveRecord implements ActiveRecordInterface
         if (!$relation->isMultiple()) {
             unset($this->related[$relationName]);
         } elseif (isset($this->related[$relationName]) && is_array($this->related[$relationName])) {
-            /** @psalm-var array<array-key, ActiveRecordInterface> $related */
+            /** @var ActiveRecordInterface[] $related */
             $related = $this->related[$relationName];
             foreach ($related as $a => $b) {
                 if ($linkedModel->primaryKeyValues() === $b->primaryKeyValues()) {
-                    unset($this->related[$relationName][$a]);
+                    unset($this->related[$relationName][$a]); // @phpstan-ignore offsetAccess.nonOffsetAccessible
                 }
             }
         }
@@ -766,16 +770,14 @@ abstract class AbstractActiveRecord implements ActiveRecordInterface
     /**
      * Returns the available property values of an Active Record object.
      *
-     * @return array The property values (name-value pairs).
-     *
-     * @psalm-return array<string, mixed>
+     * @return array<string, mixed> The property values (name-value pairs).
      */
     abstract protected function propertyValuesInternal(): array;
 
     /**
      * Inserts Active Record values into DB without considering transaction.
      *
-     * @param array|null $properties List of property names or name-values pairs that need to be saved.
+     * @param mixed[]|null $properties List of property names or name-values pairs that need to be saved.
      * Defaults to `null`, meaning all changed property values will be saved.
      *
      * @throws Exception
@@ -796,6 +798,9 @@ abstract class AbstractActiveRecord implements ActiveRecordInterface
     /**
      * Internal method to insert or update a record in the database.
      *
+     * @param mixed[]|null $insertProperties
+     * @param mixed[]|bool $updateProperties
+     *
      * @see AbstractActiveRecord::upsert()
      */
     abstract protected function upsertInternal(
@@ -803,6 +808,9 @@ abstract class AbstractActiveRecord implements ActiveRecordInterface
         array|bool $updateProperties = true,
     ): void;
 
+    /**
+     * @return RelatedRecords|null
+     */
     protected function retrieveRelation(string $name): ActiveRecordInterface|array|null
     {
         /** @var ActiveQueryInterface $query */
@@ -816,14 +824,11 @@ abstract class AbstractActiveRecord implements ActiveRecordInterface
     /**
      * Creates a query instance for `has-one` or `has-many` relation.
      *
-     * @param ActiveRecordInterface|string $modelClass The class name of the related record.
-     * @param array $link The primary-foreign key constraint.
+     * @param ModelClass $modelClass The class name of the related record.
+     * @param array<string, string> $link The primary-foreign key constraint.
      * @param bool $multiple Whether this query represents a relation to more than one record.
      *
      * @return ActiveQueryInterface The relational query object.
-     *
-     * @psalm-param ModelClass $modelClass
-     * @psalm-param array<string, string> $link
      *
      * @see AbstractActiveRecord::hasOne()
      * @see AbstractActiveRecord::hasMany()
@@ -879,16 +884,15 @@ abstract class AbstractActiveRecord implements ActiveRecordInterface
      *
      * Only the {@see AbstractActiveRecord::newValues() changed property values} will be returned.
      *
-     * @param array|null $properties List of property names or name-values pairs that need to be returned.
+     * @param mixed[]|null $properties List of property names or name-values pairs that need to be returned.
      * Defaults to `null`, meaning all changed property values will be returned.
      *
-     * @return array The changed property values (name-value pairs).
-     *
-     * @psalm-return array<string, mixed>
+     * @return array<string, mixed> The changed property values (name-value pairs).
      */
     protected function newPropertyValues(?array $properties = null): array
     {
         if (empty($properties) || array_is_list($properties)) {
+            /** @var list<string>|null $properties */
             return $this->newValues($properties);
         }
 
@@ -903,13 +907,14 @@ abstract class AbstractActiveRecord implements ActiveRecordInterface
             }
         }
 
+        /** @var list<string> $names */
         return $this->newValues($names);
     }
 
     /**
      * Repopulates this active record with the latest data from a newly fetched instance.
      *
-     * @param ActiveRecordInterface|array|null $record The record to take property values from.
+     * @param ActiveRecordInterface|array<string, mixed>|null $record The record to take property values from.
      *
      * @return bool Whether refresh was successful.
      *
@@ -933,7 +938,7 @@ abstract class AbstractActiveRecord implements ActiveRecordInterface
     }
 
     /**
-     * @param array|null $properties Property names or name-values pairs to update, `null` means all properties.
+     * @param mixed[]|null $properties Property names or name-values pairs to update, `null` means all properties.
      *
      * @throws Exception
      * @throws NotSupportedException
@@ -1033,7 +1038,7 @@ abstract class AbstractActiveRecord implements ActiveRecordInterface
     }
 
     /**
-     * @psalm-param array<string, string> $link
+     * @param array<string, string> $link
      */
     private function bindModels(
         array $link,

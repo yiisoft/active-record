@@ -10,7 +10,7 @@ use IteratorAggregate;
 /**
  * Trait to implement {@see IteratorAggregate} interface for ActiveRecord.
  *
- * @method array propertyValues(array|null $names = null, array $except = [])
+ * @method array<string, mixed> propertyValues(string[]|null $names = null, string[] $except = [])
  * @see ActiveRecordInterface::propertyValues()
  */
 trait ArrayIteratorTrait
@@ -20,7 +20,7 @@ trait ArrayIteratorTrait
      *
      * This method is required by the interface {@see IteratorAggregate}.
      *
-     * @return ArrayIterator an iterator for traversing the items in the list.
+     * @return ArrayIterator<array-key, mixed> an iterator for traversing the items in the list.
      */
     public function getIterator(): ArrayIterator
     {

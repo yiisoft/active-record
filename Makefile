@@ -52,8 +52,8 @@ test-oracle: ## Run Oracle tests
 	docker compose -f docker/docker-compose.yml -f docker/docker-compose.override.yml exec php-oracle \
 		bash -c -l 'vendor/bin/phpunit --testsuite Oracle $(RUN_ARGS)'
 
-psalm: CMD="vendor/bin/psalm --no-cache" ## Run static analysis using Psalm
-psalm: run
+phpstan: CMD="vendor/bin/phpstan" ## Run static analysis using PHPStan
+phpstan: run
 
 mutation: ## Run mutation tests using Infection
 	docker compose -f docker/docker-compose.yml -f docker/docker-compose.override.yml --profile pgsql up -d

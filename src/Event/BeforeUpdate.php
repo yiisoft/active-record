@@ -16,7 +16,7 @@ final class BeforeUpdate extends AbstractEvent
 {
     /**
      * @param ActiveRecordInterface $model The model being updated.
-     * @param array|null &$properties List of property names or name-values pairs that need to be updated.
+     * @param mixed[]|null &$properties List of property names or name-values pairs that need to be updated.
      * If name-value pairs are specified, the values will be used for update.
      * If `null`, the properties will be taken from the model.
      */

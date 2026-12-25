@@ -28,7 +28,7 @@ abstract class AttributeHandlerProvider
     /**
      * Returns array with event class names as keys and their handlers as values `[event_class => handler_closure, ...]`
      *
-     * @psalm-return array<class-string, Closure>
+     * @return array<class-string, Closure>
      */
     abstract public function getEventHandlers(): array;
 

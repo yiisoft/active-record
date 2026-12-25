@@ -12,7 +12,7 @@ use Yiisoft\ActiveRecord\ActiveRecordInterface;
 final class Typecaster
 {
     /**
-     * @psalm-param array<string, mixed> $values
+     * @param array<string, mixed> $values
      * @return array<string, mixed>
      */
     public static function cast(array $values, ActiveRecordInterface $model): array

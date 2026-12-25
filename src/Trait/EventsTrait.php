@@ -41,6 +41,7 @@ trait EventsTrait
         $eventDispatcher->dispatch($event = new BeforeDelete($this));
 
         if ($event->isDefaultPrevented()) {
+            /** @var int */
             return $event->getReturnValue() ?? 0;
         }
 
@@ -68,7 +69,7 @@ trait EventsTrait
     public function populateRecord(array|object $data): static
     {
         $eventDispatcher = EventDispatcherProvider::get(static::class);
-        $eventDispatcher->dispatch($event = new BeforePopulate($this, $data));
+        $eventDispatcher->dispatch($event = new BeforePopulate($this, $data)); // @phpstan-ignore argument.type
 
         if ($event->isDefaultPrevented()) {
             return $this;
@@ -91,6 +92,7 @@ trait EventsTrait
         $eventDispatcher->dispatch($event = new BeforeCreateQuery($model));
 
         if ($event->isDefaultPrevented()) {
+            /** @var ActiveQueryInterface */
             return $event->getReturnValue();
         }
 
@@ -121,6 +123,7 @@ trait EventsTrait
         $eventDispatcher->dispatch($event = new BeforeUpdate($this, $properties));
 
         if ($event->isDefaultPrevented()) {
+            /** @var int */
             return $event->getReturnValue() ?? 0;
         }
 

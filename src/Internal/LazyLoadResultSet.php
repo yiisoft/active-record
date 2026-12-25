@@ -21,12 +21,10 @@ use function spl_object_id;
 final class LazyLoadResultSet
 {
     /**
-     * @var array[] The ids of the records that lazy loaded the relation `[relation => [record_id => true], ...]`.
+     * @var array<string, array<int, true>> The ids of the records that lazy loaded the relation `[relation => [record_id => true], ...]`.
      *
      * The records of a result set are known when it's registered, while all of them are alive, so an id of a
      * freed record is never reused within the same result set.
-     *
-     * @psalm-var array<string, array<int, true>>
      */
     private array $records = [];
 

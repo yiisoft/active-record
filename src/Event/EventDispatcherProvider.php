@@ -28,11 +28,9 @@ final class EventDispatcherProvider
      * Returns the dispatcher for the given target object class name. If the dispatcher is not defined,
      * it will be created using the listeners defined in the target object class's attributes.
      *
-     * @param string $targetClass The target object class name.
+     * @param class-string $targetClass The target object class name.
      *
      * @return EventDispatcherInterface The dispatcher for the target.
-     *
-     * @psalm-param class-string $targetClass
      */
     public static function get(string $targetClass): EventDispatcherInterface
     {
@@ -44,10 +42,8 @@ final class EventDispatcherProvider
     /**
      * Sets the dispatcher for the target object class name.
      *
-     * @param string $targetClass The target object class name.
+     * @param class-string $targetClass The target object class name.
      * @param EventDispatcherInterface $dispatcher The dispatcher to be set
-     *
-     * @psalm-param class-string $targetClass
      */
     public static function set(string $targetClass, EventDispatcherInterface $dispatcher): void
     {
@@ -65,7 +61,7 @@ final class EventDispatcherProvider
     /**
      * Get listeners from attributes defined in the target object class.
      *
-     * @psalm-param class-string $targetClass
+     * @param class-string $targetClass
      */
     private static function getListenersFromAttributes(string $targetClass): ListenerCollection
     {

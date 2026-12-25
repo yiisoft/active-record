@@ -74,8 +74,6 @@ use const ARRAY_FILTER_USE_KEY;
  *
  * For more details and usage information on ActiveRecord,
  * {@see the [guide article on ActiveRecord](guide:db-active-record)}
- *
- * @psalm-suppress ClassMustBeFinal
  */
 class ActiveRecord extends AbstractActiveRecord
 {
@@ -168,7 +166,7 @@ class ActiveRecord extends AbstractActiveRecord
             if (!empty($updateNames)) {
                 $updateProperties = array_diff_key($updateProperties, $updateNames) + $this->newValues($updateNames);
             }
-            /** @psalm-var array<string, mixed> $updateProperties */
+            /** @var array<string, mixed> $updateProperties */
 
             if ($returnProperties !== null) {
                 $returnProperties = array_merge($returnProperties, array_keys($updateProperties));
@@ -187,7 +185,8 @@ class ActiveRecord extends AbstractActiveRecord
     }
 
     /**
-     * @psalm-param array<string, mixed> $rawValues
+     * @param array<string, mixed> $rawValues
+     * @param array<string, mixed> $oldValues
      */
     private function populateRawValues(array $rawValues, array $oldValues = []): void
     {

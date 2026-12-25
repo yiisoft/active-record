@@ -16,7 +16,7 @@ final class BeforePopulate extends AbstractEvent
 {
     /**
      * @param ActiveRecordInterface $model The model that will be populated.
-     * @param array &$data Property values (name => value) to be assigned to the model.
+     * @param array<string, mixed> &$data Property values (name => value) to be assigned to the model.
      */
     public function __construct(ActiveRecordInterface $model, public array &$data)
     {

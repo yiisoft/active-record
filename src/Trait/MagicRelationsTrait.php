@@ -9,6 +9,7 @@ use ReflectionMethod;
 use Yiisoft\ActiveRecord\ActiveQueryInterface;
 use Yiisoft\ActiveRecord\ActiveRecordInterface;
 use InvalidArgumentException;
+use ReflectionNamedType;
 
 use function get_class_methods;
 use function is_a;
@@ -53,6 +54,7 @@ trait MagicRelationsTrait
         }
 
         $method = new ReflectionMethod($this, $getter);
+        /** @var ReflectionNamedType|null $type */
         $type = $method->getReturnType();
 
         if (
@@ -77,6 +79,7 @@ trait MagicRelationsTrait
             );
         }
 
+        /** @var ActiveQueryInterface */
         return $this->$getter();
     }
 
@@ -96,6 +99,7 @@ trait MagicRelationsTrait
         foreach ($methods as $method) {
             if (str_starts_with($method, 'get') && str_ends_with($method, 'Query')) {
                 $reflection = new ReflectionMethod($this, $method);
+                /** @var ReflectionNamedType|null $type */
                 $type = $reflection->getReturnType();
 
                 if (
