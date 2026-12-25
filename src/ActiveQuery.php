@@ -110,9 +110,6 @@ use function serialize;
  * @phpstan-import-type Join from QueryInterface
  * @phpstan-import-type ActiveQueryResult from ActiveQueryInterface
  * @phpstan-import-type Via from ActiveQueryInterface
- * @phpstan-import-type ParamsType from \Yiisoft\Db\Connection\ConnectionInterface
- *
- * @property ParamsType $params
  */
 class ActiveQuery extends Query implements ActiveQueryInterface
 {
@@ -364,7 +361,6 @@ class ActiveQuery extends Query implements ActiveQueryInterface
             [$sql, $params] = $this->db->getQueryBuilder()->build($this);
         } else {
             $sql = $this->sql;
-            /** @var ParamsType $params */
             $params = $this->params;
         }
 
