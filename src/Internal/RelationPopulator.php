@@ -16,15 +16,15 @@ use function is_array;
 /**
  * @internal
  *
- * @psalm-import-type IndexBy from QueryInterface
+ * @phpstan-import-type ActiveQueryResult from ActiveQueryInterface
+ * @phpstan-import-type IndexBy from QueryInterface
  */
 final class RelationPopulator
 {
     /**
-     * @psalm-param non-empty-array<ActiveRecordInterface|array> $primaryModels
-     * @psalm-param-out non-empty-array<ActiveRecordInterface|array> $primaryModels
+     * @param non-empty-list<ActiveQueryResult> $primaryModels
      *
-     * @return ActiveRecordInterface[]|array[]
+     * @return ActiveQueryResult[]
      */
     public static function populate(ActiveQueryInterface $query, string $name, array &$primaryModels): array
     {
@@ -33,9 +33,9 @@ final class RelationPopulator
     }
 
     /**
-     * @psalm-param non-empty-array<ActiveRecordInterface|array> $primaryModels
-     * @psalm-param-out non-empty-array<ActiveRecordInterface|array> $primaryModels
-     * @psalm-return list{array<ActiveRecordInterface>|array<array>, array<array>}
+     * @param non-empty-list<ActiveQueryResult> $primaryModels
+     *
+     * @return list{ActiveQueryResult[], array<array<true>>}
      */
     private static function populateInternal(ActiveQueryInterface $query, string $name, array &$primaryModels): array
     {
@@ -64,7 +64,7 @@ final class RelationPopulator
         }
 
         if (!$query->isMultiple() && count($primaryModels) === 1) {
-            /** @psalm-var list{ActiveRecordInterface|array} $models */
+            /** @var list{ActiveQueryResult} $models */
             $models = [$query->one()];
             self::populateInverseRelation($query, $models, $primaryModels);
 
@@ -73,10 +73,7 @@ final class RelationPopulator
             if ($primaryModel instanceof ActiveRecordInterface) {
                 $primaryModel->populateRelation($name, $models[0]);
             } else {
-                /**
-                 * @psalm-var non-empty-list<array> $primaryModels
-                 * @psalm-suppress UndefinedInterfaceMethod
-                 */
+                /** @var non-empty-list<array<string, mixed>> $primaryModels */
                 $primaryModels[0][$name] = $models[0];
             }
 
@@ -90,6 +87,7 @@ final class RelationPopulator
          */
         $indexBy = $query->getIndexBy();
         $query->indexBy(null);
+        /** @var list<ActiveQueryResult> $models */
         $models = $query->all();
 
         self::populateInverseRelation($query, $models, $primaryModels);
@@ -124,8 +122,8 @@ final class RelationPopulator
     }
 
     /**
-     * @psalm-param array<ActiveRecordInterface|array> $models
-     * @psalm-param non-empty-array<ActiveRecordInterface|array> $primaryModels
+     * @param list<ActiveQueryResult> $models
+     * @param non-empty-array<ActiveQueryResult> $primaryModels
      */
     private static function populateInverseRelation(
         ActiveQueryInterface $query,
@@ -156,10 +154,9 @@ final class RelationPopulator
     }
 
     /**
-     * @psalm-param non-empty-array<ActiveRecordInterface|array> $models
-     * @psalm-param-out non-empty-array<ActiveRecordInterface|array> $models
-     * @psalm-param array<non-empty-array<ActiveRecordInterface|array>> $buckets
-     * @psalm-param array<string, string> $link
+     * @param non-empty-list<ActiveQueryResult> $models
+     * @param array<non-empty-array<ActiveQueryResult>> $buckets
+     * @param array<string, string> $link
      */
     private static function populateRelationFromBuckets(
         ActiveQueryInterface $query,
@@ -181,7 +178,7 @@ final class RelationPopulator
                     ? $buckets[$keys[0]] ?? $default
                     : $buckets[$keys[0]][0] ?? $default;
             } elseif ($query->isMultiple()) {
-                /** @psalm-var non-empty-list<array> $arrays */
+                /** @var non-empty-list<non-empty-list<ActiveQueryResult>> $arrays */
                 $arrays = array_values(array_intersect_key($buckets, array_flip($keys)));
                 $value = $indexBy === null ? array_merge(...$arrays) : array_replace(...$arrays);
             } else {
@@ -197,12 +194,13 @@ final class RelationPopulator
     }
 
     /**
-     * @psalm-param array<string, string> $link
-     * @psalm-param array<ActiveRecordInterface|array> $models
-     * @psalm-param list{array<ActiveRecordInterface|array>, ActiveQueryInterface, array<array>}|null $via
-     * @psalm-return list{
-     *     array<non-empty-list<ActiveRecordInterface|array>>,
-     *     array<array>
+     * @param array<string, string> $link
+     * @param array<ActiveQueryResult> $models
+     * @param list{array<ActiveQueryResult>, ActiveQueryInterface, array<array<true>>}|null $via
+     *
+     * @return list{
+     *     array<non-empty-list<ActiveQueryResult>>,
+     *     array<array<true>>
      * }
      */
     private static function buildBuckets(
@@ -241,7 +239,7 @@ final class RelationPopulator
         }
 
         $map = array_replace_recursive(...$map);
-        /** @psalm-var array<array<true>> $map */
+        /** @var array<array<true>> $map */
 
         if (!empty($viaMap)) {
             $map = array_map(
@@ -266,12 +264,11 @@ final class RelationPopulator
     /**
      * Indexes buckets by a column name.
      *
-     * @param Closure|string $indexBy the name of the column by which the query results should be indexed by. This can
-     * also be a {@see Closure} that returns the index value based on the given models data.
+     * @param array<non-empty-list<ActiveQueryResult>> $buckets
+     * @param IndexBy $indexBy the name of the column by which the query results should be indexed by. This can also be
+     * a {@see Closure} that returns the index value based on the given models data.
      *
-     * @psalm-param array<non-empty-list<ActiveRecordInterface|array>> $buckets
-     * @psalm-param IndexBy|string $indexBy
-     * @psalm-return array<non-empty-array<ActiveRecordInterface|array>>
+     * @return array<non-empty-array<ActiveQueryResult>>
      */
     private static function indexBuckets(array $buckets, Closure|string $indexBy): array
     {
@@ -282,9 +279,10 @@ final class RelationPopulator
     }
 
     /**
+     * @param ActiveQueryResult $model
      * @param string[] $properties
      *
-     * @psalm-return array<string|int>
+     * @return array<string|int>
      */
     private static function getModelKeys(ActiveRecordInterface|array $model, array $properties): array
     {
@@ -292,16 +290,16 @@ final class RelationPopulator
 
         if (is_array($model)) {
             foreach ($properties as $property) {
+                /** @var array<string, array<int|string>|string> $model */
                 if (isset($model[$property])) {
-                    /** @var array<int|string>|string */
                     $key[] = is_array($model[$property]) ? $model[$property] : (string) $model[$property];
                 }
             }
         } else {
             foreach ($properties as $property) {
+                /** @var array<int|string>|string|null $value */
                 $value = $model->get($property);
                 if ($value !== null) {
-                    /** @var array<int|string>|string */
                     $key[] = is_array($value) ? $value : (string) $value;
                 }
             }

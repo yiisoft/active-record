@@ -2,6 +2,7 @@
 
 ## 1.1.1 under development
 
+- Chg #599: Replace Psalm with PHPStan (@vjik)
 - Enh #590, #594, #596: Add `LazyLoadGuardTrait` and `LazyLoadGuard` to detect N+1 queries (@KalimeroMK)
 - Bug #552: Reset the relation that has the same name as a property when the property is unset (@KalimeroMK)
 

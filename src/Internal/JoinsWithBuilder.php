@@ -99,7 +99,10 @@ final class JoinsWithBuilder
                 $name = $callback;
                 $callback = null;
             }
-            /** @var string $name */
+            /**
+             * @var string $name
+             * @var callable(ActiveQueryInterface):void|null $callback
+             */
 
             $primaryModel = $model;
             $parent = $query;
@@ -117,7 +120,7 @@ final class JoinsWithBuilder
                     $relation = $relations[$fullName];
                 }
 
-                if ($relation instanceof ActiveQueryInterface) {
+                if ($relation instanceof ActiveQueryInterface) { // @phpstan-ignore instanceof.alwaysTrue
                     $primaryModel = $relation->getModel();
                     $parent = $relation;
                 }
@@ -135,11 +138,11 @@ final class JoinsWithBuilder
                     $callback($relation);
                 }
 
-                if ($relation instanceof ActiveQueryInterface && !empty($relation->getJoinsWith())) {
+                if ($relation instanceof ActiveQueryInterface && !empty($relation->getJoinsWith())) { // @phpstan-ignore instanceof.alwaysTrue
                     self::build($relation);
                 }
 
-                if ($relation instanceof ActiveQueryInterface) {
+                if ($relation instanceof ActiveQueryInterface) { // @phpstan-ignore instanceof.alwaysTrue
                     self::joinWithRelation($query, $parent, $relation, $joinWith->getJoinType($fullName));
                 }
             }
@@ -232,7 +235,7 @@ final class JoinsWithBuilder
         }
 
         if (!empty($child->getParams())) {
-            $query->addParams($child->getParams());
+            $query->addParams($child->getParams()); // @phpstan-ignore argument.type
         }
 
         $childJoins = $child->getJoins();

@@ -7,7 +7,7 @@ use Yiisoft\Db\Connection\ConnectionInterface;
 use Yiisoft\Db\Connection\ConnectionProvider;
 
 /**
- * @psalm-var list<callable(ContainerInterface): void>
+ * @var list<callable(ContainerInterface): void>
  */
 return [
     static function (ContainerInterface $container): void {

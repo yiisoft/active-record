@@ -16,7 +16,7 @@ final class BeforeSave extends AbstractEvent
 {
     /**
      * @param ActiveRecordInterface $model The model that is being saved.
-     * @param array|null &$properties List of property names or name-values pairs that need to be saved.
+     * @param mixed[]|null &$properties List of property names or name-values pairs that need to be saved.
      * If name-value pairs are specified, the values will be used for saving.
      * If `null`, the properties will be taken from the model.
      */

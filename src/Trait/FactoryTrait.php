@@ -36,12 +36,13 @@ trait FactoryTrait
             return parent::createQuery($modelClass);
         }
 
+        /** @var ActiveRecordInterface $model */
         $model = is_string($modelClass)
             ? $this->factory->create($modelClass)
             : $modelClass ?? $this;
 
         if (method_exists($model, 'withFactory')) {
-            return parent::createQuery($model->withFactory($this->factory));
+            return parent::createQuery($model->withFactory($this->factory)); // @phpstan-ignore argument.type
         }
 
         return parent::createQuery($model);

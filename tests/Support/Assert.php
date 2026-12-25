@@ -10,9 +10,6 @@ use PHPUnit\Framework\TestCase;
 
 use function str_replace;
 
-/**
- * @psalm-suppress PropertyNotSetInConstructor
- */
 final class Assert extends TestCase
 {
     /**
@@ -44,8 +41,6 @@ final class Assert extends TestCase
 
         if ($propertyName !== '') {
             $property = $class->getProperty($propertyName);
-
-            /** @psalm-var mixed $result */
             $result = $property->getValue($object);
         }
 
@@ -67,8 +62,6 @@ final class Assert extends TestCase
 
         if ($method !== '') {
             $method = $reflection->getMethod($method);
-
-            /** @psalm-var mixed $result */
             $result = $method->invokeArgs($object, $args);
         }
 

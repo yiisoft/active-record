@@ -18,7 +18,7 @@ final class TableNameAndAliasResolver
     /**
      * Returns the table name and the table alias.
      *
-     * @psalm-return list{ExpressionInterface|string, string}
+     * @return list{ExpressionInterface|string, string}
      */
     public static function resolve(ActiveQueryInterface $query): array
     {

@@ -11,8 +11,9 @@ use function is_int;
 final class JoinWith
 {
     /**
-     * @psalm-param array<string|callable(ActiveQueryInterface):void> $relations
-     * @psalm-param array<string,string>|string $joinType
+     * @param array<string|callable(ActiveQueryInterface):void> $relations
+     * @param string[]|bool $eagerLoading
+     * @param array<string,string>|string $joinType
      */
     public function __construct(
         public readonly array $relations,
@@ -27,7 +28,7 @@ final class JoinWith
      * If `eagerLoading` is `true`, all relations will be included.
      * If `eagerLoading` is `false`, no relations will be included.
      *
-     * @return array The filtered list of relations to be loaded.
+     * @return array<string|callable(ActiveQueryInterface):void> The filtered list of relations to be loaded.
      */
     public function getWith(): array
     {

@@ -106,29 +106,30 @@ use function serialize;
  * and {@see ActiveQuery::on()} which adds a condition that is to be added to relational
  * query join condition.
  *
- * @psalm-type ModelClass = ActiveRecordInterface|class-string<ActiveRecordInterface>
- * @psalm-import-type IndexBy from QueryInterface
- * @psalm-import-type Join from QueryInterface
- * @psalm-import-type ActiveQueryResult from ActiveQueryInterface
- * @psalm-import-type Via from ActiveQueryInterface
+ * @phpstan-type ModelClass = ActiveRecordInterface|class-string<ActiveRecordInterface>
+ * @phpstan-import-type Join from QueryInterface
+ * @phpstan-import-type ActiveQueryResult from ActiveQueryInterface
+ * @phpstan-import-type Via from ActiveQueryInterface
+ * @phpstan-import-type ParamsType from \Yiisoft\Db\Connection\ConnectionInterface
  *
- * @psalm-property IndexBy|null $indexBy
- * @psalm-suppress ClassMustBeFinal
+ * @property ParamsType $params
  */
 class ActiveQuery extends Query implements ActiveQueryInterface
 {
     private ActiveRecordInterface $model;
     private ?string $sql = null;
+    /** @var mixed[]|ExpressionInterface|string|null */
     private array|ExpressionInterface|string|null $on = null;
     private ?bool $asArray = null;
+    /** @var array<string|callable(ActiveQueryInterface):void|null> */
     private array $with = [];
     private bool $multiple = false;
     private ?ActiveRecordInterface $primaryModel = null;
-    /** @psalm-var array<string, string> */
+    /** @var array<string, string> */
     private array $link = [];
 
     /**
-     * @psalm-var list<JoinWith>
+     * @var list<JoinWith>
      */
     private array $joinsWith = [];
 
@@ -149,13 +150,12 @@ class ActiveQuery extends Query implements ActiveQueryInterface
     private ?string $inverseOf = null;
 
     /**
-     * @var ActiveQueryInterface|array|null The relation associated with the junction table.
-     * @psalm-var Via|null
+     * @var Via|null The relation associated with the junction table.
      */
     private array|ActiveQueryInterface|null $via = null;
 
     /**
-     * @psalm-param ModelClass $modelClass
+     * @param ModelClass $modelClass
      */
     final public function __construct(
         ActiveRecordInterface|string $modelClass,
@@ -198,6 +198,7 @@ class ActiveQuery extends Query implements ActiveQueryInterface
             $with = $with[0];
         }
 
+        /** @var array<string|callable(ActiveQueryInterface):void|null> $with */
         if (empty($this->with)) {
             $this->with = $with;
         } elseif (!empty($with)) {
@@ -221,7 +222,6 @@ class ActiveQuery extends Query implements ActiveQueryInterface
 
     public function each(): DataReaderInterface
     {
-        /** @psalm-suppress InvalidArgument */
         return $this->createCommand()
             ->query()
             ->indexBy($this->indexBy)
@@ -276,7 +276,7 @@ class ActiveQuery extends Query implements ActiveQueryInterface
                     if ($viaCallableUsed) {
                         $viaModels = $viaQuery->all();
                     } elseif ($this->primaryModel->isRelationPopulated($viaName)) {
-                        /** @var ActiveRecordInterface[]|array[] $viaModels */
+                        /** @var ActiveQueryResult[] $viaModels */
                         $viaModels = $this->primaryModel->relation($viaName);
                     } else {
                         $viaModels = $viaQuery->all();
@@ -291,6 +291,7 @@ class ActiveQuery extends Query implements ActiveQueryInterface
                         $model = $viaQuery->one();
                         $this->primaryModel->populateRelation($viaName, $model);
                     }
+                    /** @var ActiveQueryResult|null $model */
                     $viaModels = $model === null ? [] : [$model];
                 }
                 ModelRelationFilter::apply($this, $viaModels);
@@ -322,7 +323,7 @@ class ActiveQuery extends Query implements ActiveQueryInterface
         $models = $this->createModels($rows);
 
         if (!$this->asArray && count($models) > 1) {
-            /** @var ActiveRecordInterface[] $models */
+            /** @var non-empty-list<ActiveRecordInterface> $models */
             LazyLoadGuard::registerResultSet($models);
         }
 
@@ -335,6 +336,9 @@ class ActiveQuery extends Query implements ActiveQueryInterface
         return $models;
     }
 
+    /**
+     * @return ActiveQueryResult|null
+     */
     public function one(): array|ActiveRecordInterface|null
     {
         if ($this->shouldEmulateExecution()) {
@@ -360,6 +364,7 @@ class ActiveQuery extends Query implements ActiveQueryInterface
             [$sql, $params] = $this->db->getQueryBuilder()->build($this);
         } else {
             $sql = $this->sql;
+            /** @var ParamsType $params */
             $params = $this->params;
         }
 
@@ -378,7 +383,10 @@ class ActiveQuery extends Query implements ActiveQueryInterface
                 $name = $callback;
                 $callback = null;
             }
-            /** @var string $name */
+            /**
+             * @var string $name
+             * @var callable(ActiveQueryInterface):void|null $callback
+             */
 
             if (preg_match('/^(.*?)(?:\s+AS\s+|\s+)(\w+)$/i', $name, $matches)) {
                 /** The relation is defined with an alias, adjust callback to apply alias */
@@ -556,7 +564,7 @@ class ActiveQuery extends Query implements ActiveQueryInterface
     public function batch(int $batchSize = 100): BatchQueryResultInterface
     {
         /**
-         * @var Closure(non-empty-array<array>):non-empty-array<object> $callback
+         * @var Closure(array<array-key, array<string, mixed>>):non-empty-array<array<string, mixed>|object> $callback
          */
         $callback = $this->index(...);
         return parent::batch($batchSize)->indexBy(null)->resultCallback($callback);
@@ -688,10 +696,9 @@ class ActiveQuery extends Query implements ActiveQueryInterface
      *
      * @param array[] $rows The rows to be converted.
      *
-     * @return ActiveRecordInterface[]|array[] The model instances.
+     * @return non-empty-list<ActiveQueryResult> The model instances.
      *
-     * @psalm-param non-empty-list<array<string, mixed>> $rows
-     * @psalm-return non-empty-list<ActiveQueryResult>
+     * @param non-empty-list<array<string, mixed>> $rows
      */
     protected function createModels(array $rows): array
     {
@@ -707,7 +714,7 @@ class ActiveQuery extends Query implements ActiveQueryInterface
             $rows = ($this->resultCallback)($rows);
 
             if ($rows[0] instanceof ActiveRecordInterface) {
-                /** @psalm-var non-empty-list<ActiveRecordInterface> */
+                /** @var non-empty-list<ActiveRecordInterface> */
                 return $rows;
             }
         }
@@ -729,10 +736,9 @@ class ActiveQuery extends Query implements ActiveQueryInterface
      * @throws Exception
      * @throws InvalidConfigException
      *
-     * @return array[] The distinctive rows.
+     * @return non-empty-list<array<string, mixed>> The distinctive rows.
      *
-     * @psalm-param non-empty-list<array<string, mixed>> $rows
-     * @psalm-return non-empty-list<array<string, mixed>>
+     * @param non-empty-list<array<string, mixed>> $rows
      */
     private function removeDuplicatedRows(array $rows): array
     {
@@ -750,7 +756,7 @@ class ActiveQuery extends Query implements ActiveQueryInterface
         }
 
         if (count($pks) === 1) {
-            /** @psalm-var non-empty-list<string|int> $hash */
+            /** @var non-empty-list<string|int> $hash */
             $hash = array_column($rows, reset($pks));
         } else {
             $flippedPks = array_flip($pks);
@@ -784,8 +790,8 @@ class ActiveQuery extends Query implements ActiveQueryInterface
     }
 
     /**
-     * @psalm-param array<string, mixed> $row
-     * @psalm-return ActiveQueryResult
+     * @param array<string, mixed> $row
+     * @return ActiveQueryResult
      */
     private function populateOne(array $row): ActiveRecordInterface|array
     {
@@ -795,18 +801,16 @@ class ActiveQuery extends Query implements ActiveQueryInterface
     /**
      * Finds records corresponding to one or multiple relations and populates them into the primary models.
      *
-     * @param array $with a list of relations that this query should be performed with. Please refer
-     * to {@see ActiveQuery::with()} for details about specifying this parameter.
-     * @param ActiveRecordInterface[]|array[] $models the primary models (can be either AR instances or arrays)
+     * @param array<string|callable(ActiveQueryInterface):void|null> $with a list of relations that this query should be
+     * performed with. Please refer to {@see ActiveQuery::with()} for details about specifying this parameter.
+     * @param non-empty-list<ActiveQueryResult> $models the primary models (can be either AR instances or arrays)
+     * @param-out non-empty-list<ActiveQueryResult> $models
      *
      * @throws Exception
      * @throws InvalidArgumentException
      * @throws NotSupportedException
      * @throws ReflectionException
      * @throws Throwable
-     *
-     * @psalm-param non-empty-list<ActiveQueryResult> $models
-     * @psalm-param-out non-empty-list<ActiveQueryResult> $models
      */
     private function findWith(array $with, array &$models): void
     {
@@ -829,7 +833,8 @@ class ActiveQuery extends Query implements ActiveQueryInterface
     }
 
     /**
-     * @psalm-return array<string, ActiveQueryInterface>
+     * @param array<string|callable(ActiveQueryInterface):void|null> $with
+     * @return array<string, ActiveQueryInterface>
      */
     private function normalizeRelations(ActiveRecordInterface $model, array $with): array
     {
@@ -874,13 +879,12 @@ class ActiveQuery extends Query implements ActiveQueryInterface
     /**
      * If applicable, populate the query's primary model into the related records' inverse relationship.
      *
-     * @param ActiveRecordInterface[]|array[] $result the array of related records as generated
+     * @param non-empty-list<ActiveQueryResult> $result the array of related records as generated
      * by {@see ActiveQuery::populate()}
      *
      * @throws InvalidConfigException
      *
-     * @psalm-param non-empty-list<ActiveQueryResult> $result
-     * @psalm-param-out non-empty-list<ActiveQueryResult> $result
+     * @param-out non-empty-list<ActiveQueryResult> $result
      */
     private function addInverseRelations(array &$result): void
     {
@@ -902,7 +906,7 @@ class ActiveQuery extends Query implements ActiveQueryInterface
             $inverseRelation = $this->getModel()->relationQuery($this->inverseOf);
             $primaryModel = $inverseRelation->isMultiple() ? [$this->primaryModel] : $this->primaryModel;
 
-            /** @var array $relatedModel */
+            /** @var array<string, mixed> $relatedModel */
             foreach ($result as &$relatedModel) {
                 $relatedModel[$this->inverseOf] = $primaryModel;
             }

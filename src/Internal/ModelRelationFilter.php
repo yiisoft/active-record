@@ -24,7 +24,7 @@ use function is_string;
 final class ModelRelationFilter
 {
     /**
-     * @param ActiveRecordInterface[]|array[] $models
+     * @param array<ActiveRecordInterface|array<string, mixed>> $models
      */
     public static function apply(ActiveQueryInterface $query, array $models): void
     {
@@ -51,7 +51,7 @@ final class ModelRelationFilter
                     }
                 }
             } else {
-                /** @var array $model */
+                /** @var array<string, mixed> $model */
                 foreach ($models as $model) {
                     if (isset($model[$linkedProperty])) {
                         $value = $model[$linkedProperty];
@@ -101,7 +101,7 @@ final class ModelRelationFilter
                 }
             }
         } else {
-            /** @var array $model */
+            /** @var array<string, mixed> $model */
             foreach ($models as $model) {
                 $value = array_intersect_key($model, $nulls);
                 if (!empty($value)) {

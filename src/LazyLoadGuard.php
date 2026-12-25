@@ -27,9 +27,7 @@ final class LazyLoadGuard
     private static array $counters = [];
 
     /**
-     * @var WeakMap|null The result set each model was populated from, keyed by model.
-     *
-     * @psalm-var WeakMap<ActiveRecordInterface, LazyLoadResultSet>|null
+     * @var WeakMap<ActiveRecordInterface, LazyLoadResultSet>|null The result set each model was populated from, keyed by model.
      */
     private static ?WeakMap $resultSets = null;
 
@@ -94,7 +92,7 @@ final class LazyLoadGuard
             return;
         }
 
-        /** @psalm-var LazyLoadResultSet $resultSet */
+        /** @var LazyLoadResultSet $resultSet */
         $resultSet = $resultSets[$model];
 
         $count = $resultSet->registerLazyLoad($model, $relation);
@@ -154,14 +152,11 @@ final class LazyLoadGuard
     }
 
     /**
-     * @psalm-return WeakMap<ActiveRecordInterface, LazyLoadResultSet>
+     * @return WeakMap<ActiveRecordInterface, LazyLoadResultSet>
      */
     private static function resultSets(): WeakMap
     {
-        /**
-         * @psalm-suppress PropertyTypeCoercion
-         * @psalm-var WeakMap<ActiveRecordInterface, LazyLoadResultSet>
-         */
+        /** @var WeakMap<ActiveRecordInterface, LazyLoadResultSet> */
         return self::$resultSets ??= new WeakMap();
     }
 

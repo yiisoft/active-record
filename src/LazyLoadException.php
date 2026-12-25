@@ -29,7 +29,7 @@ final class LazyLoadException extends LogicException implements FriendlyExceptio
         return 'Relation is lazy loaded by several records of one result set';
     }
 
-    public function getSolution(): ?string
+    public function getSolution(): ?string // @phpstan-ignore return.unusedType
     {
         return <<<SOLUTION
             Every record runs a query of its own to load the relation. Eager load it with the query that reads
