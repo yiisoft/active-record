@@ -235,7 +235,7 @@ final class JoinsWithBuilder
         }
 
         if (!empty($child->getParams())) {
-            $query->addParams($child->getParams()); // @phpstan-ignore argument.type
+            $query->addParams($child->getParams());
         }
 
         $childJoins = $child->getJoins();
