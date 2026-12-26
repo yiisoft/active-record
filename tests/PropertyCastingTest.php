@@ -32,6 +32,7 @@ use Yiisoft\ActiveRecord\Tests\Stubs\Casting\CastOrder;
 use Yiisoft\ActiveRecord\Tests\Stubs\Casting\CastPrivateChildCustomer;
 use Yiisoft\ActiveRecord\Tests\Stubs\Casting\CastProfile;
 use Yiisoft\ActiveRecord\Tests\Stubs\Casting\CastPromotion;
+use Yiisoft\ActiveRecord\Tests\Stubs\Casting\CastQueryCustomer;
 use Yiisoft\ActiveRecord\Tests\Stubs\Casting\CategoryName;
 use Yiisoft\ActiveRecord\Tests\Stubs\Casting\CompatibleOverrideDateTimeSubclass;
 use Yiisoft\ActiveRecord\Tests\Stubs\Casting\CustomerStatus;
@@ -399,7 +400,7 @@ abstract class PropertyCastingTest extends TestCase
                 'name' => 'Bulk Updated',
             ],
             [
-                'customer.[[email]]' => new EmailAddress('user1@example.com'),
+                '{{customer}}.[[email]]' => new EmailAddress('user1@example.com'),
                 'status' => CustomerStatus::Active,
             ],
         );
@@ -447,17 +448,87 @@ abstract class PropertyCastingTest extends TestCase
             ->all();
         $this->assertCount(2, $orCustomers);
 
-        $newDossier = new CastDossier();
-        $newDossier->department_id = new ItemRef(1);
-        $newDossier->employee_id = new ItemRef(1);
-        $newDossier->summary = 'Temp dossier';
-        $newDossier->insert();
-
         $deleted = (new CastDossier())->deleteAll([
-            'id' => $newDossier->id,
-            'department_id' => new ItemRef(1),
+            'id' => 3,
+            'department_id' => new ItemRef(2),
         ]);
         $this->assertSame(1, $deleted);
+    }
+
+    public function testConditionOnColumnOfAnotherTableIsNotCast(): void
+    {
+        $query = CastCustomer::query()
+            ->alias('c')
+            ->innerJoin('profile p', '[[p.id]] = [[c.profile_id]]')
+            ->where([
+                'c.email' => new EmailAddress('user1@example.com'),
+                'customer.status' => CustomerStatus::Active,
+                '{{c}}.[[profile_id]]' => new ItemRef(1),
+                'p.id' => [1, 2],
+            ])
+            ->andWhere(['in', 'p.email', ['x']])
+            ->andWhere(new Equals('p.status', 5));
+
+        $where = $query->prepare(self::db()->getQueryBuilder())->getWhere();
+
+        $this->assertEquals(
+            [
+                'and',
+                ['c.email' => 'user1@example.com', 'customer.status' => 1, '{{c}}.[[profile_id]]' => 1, 'p.id' => [1, 2]],
+                ['in', 'p.email', ['x']],
+                new Equals('p.status', 5),
+            ],
+            $where,
+        );
+
+        $prefixed = new #[Cast(new EmailAddressCaster('db:'), 'name')] class extends ActiveRecord {
+            use MagicPropertiesTrait;
+
+            public function tableName(): string
+            {
+                return 'customer';
+            }
+        };
+
+        $value = new EmailAddress('db:Books');
+
+        $this->assertSame(
+            ['category.name' => $value, 'customer.name' => 'Books', 'name' => 'Books'],
+            Typecaster::toDatabaseCondition(
+                ['category.name' => $value, 'customer.name' => $value, 'name' => $value],
+                $prefixed,
+            ),
+        );
+        $this->assertSame(
+            ['between', 'category.name', $value, $value],
+            Typecaster::toDatabaseCondition(['between', 'category.name', $value, $value], $prefixed),
+        );
+        $this->assertEquals(
+            new Between('category.name', $value, $value),
+            Typecaster::toDatabaseCondition(new Between('category.name', $value, $value), $prefixed),
+        );
+        $this->assertEquals(
+            new In('t.name', ['Books']),
+            Typecaster::toDatabaseCondition(new In('t.name', [$value]), $prefixed, ['t']),
+        );
+        $this->assertEquals(
+            new In('category.name', [$value]),
+            Typecaster::toDatabaseCondition(new In('category.name', [$value]), $prefixed, ['t']),
+        );
+    }
+
+    public function testWithRelationOfActiveQuerySubclassAsArray(): void
+    {
+        $customers = CastQueryCustomer::query()->with('profile')->asArray()->orderBy('id')->all();
+
+        $this->assertSame('profile customer 1', $customers[0]['profile']['description']);
+        $this->assertNull($customers[1]['profile']);
+        $this->assertSame('profile customer 3', $customers[2]['profile']['description']);
+
+        $customers = CastQueryCustomer::query()->with('profile')->orderBy('id')->all();
+
+        $this->assertSame('profile customer 1', $customers[0]->relation('profile')->description);
+        $this->assertNull($customers[1]->relation('profile'));
     }
 
     public function testIndexByObjectsAndEnumCallbacks(): void
@@ -546,7 +617,7 @@ abstract class PropertyCastingTest extends TestCase
         $this->reloadFixtureAfterTest();
 
         $brokenModel = new #[Cast(FailingToPhpIdCaster::class, 'id')] class extends ActiveRecord {
-            public mixed $id = null;
+            public mixed $id;
             public string $description = 'Post-insert fail test';
 
             public function tableName(): string

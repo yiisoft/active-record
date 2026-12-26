@@ -22,6 +22,9 @@ interface PropertyCasterInterface
      * Converts a PHP property value into a value understood by the database layer.
      *
      * Receives `null` as-is when the property value is `null`.
+     *
+     * The values of query conditions pass through this method too, for example `'user@example.com'` of
+     * `where(['email' => 'user@example.com'])`, so a value that is already a database value must be returned as is.
      */
     public function toDatabase(mixed $value): mixed;
 }

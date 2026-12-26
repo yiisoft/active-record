@@ -246,6 +246,11 @@ final class User extends ActiveRecord
 }
 ```
 
+> [!NOTE]
+> A property is saved when it holds another value than the loaded one. A `DateTime` object changed in place, for
+> example with `$model->updated_at->modify('+1 day')`, is the same object, so the change isn't saved. Assign a new
+> object or use `DateTimeImmutable`.
+
 ### Custom property casters (`#[Cast]`)
 
 For value objects, DTOs, or arrays of objects, implement `Yiisoft\ActiveRecord\PropertyCasterInterface` and attach it
@@ -284,6 +289,9 @@ final class User extends ActiveRecord
     public EmailAddress $email;
 }
 ```
+
+`toDatabase()` is called for the values of query conditions too, so in `where(['email' => 'user@example.com'])` it
+receives the string. Return a value that is already a database value as is, like the caster above does.
 
 You can also pass a configured caster instance (`#[Cast(new MoneyCaster('EUR'))]`) or place `#[Cast]` on the class
 (or a trait) with property names when using `MagicPropertiesTrait` or dynamic properties:

@@ -22,6 +22,7 @@ use function get_object_vars;
 use function is_array;
 use function is_int;
 use function is_object;
+use function is_scalar;
 use function is_string;
 use function iterator_to_array;
 use function property_exists;
@@ -94,7 +95,7 @@ final class ArArrayHelper
      * $street = ArArrayHelper::getValue($users, 'address.street');
      * ```
      *
-     * @param ActiveRecordInterface|array<string, mixed> $array Array or an {@see ActiveRecordInterface} instance to extract value from.
+     * @param ActiveRecordInterface|mixed[] $array Array or an {@see ActiveRecordInterface} instance to extract value from.
      * @param string $key Key name of the array element or a property or relation name
      * of the {@see ActiveRecordInterface} instance.
      * @param mixed|null $default The default value to be returned if the specified `$key` doesn't exist.
@@ -201,7 +202,7 @@ final class ArArrayHelper
             return serialize($value);
         }
 
-        return (string) $value;
+        return is_scalar($value) ? (string) $value : '';
     }
 
     /**
@@ -228,6 +229,7 @@ final class ArArrayHelper
             return iterator_to_array($object);
         }
 
+        /** @var array<string, mixed> */
         return get_object_vars($object);
     }
 

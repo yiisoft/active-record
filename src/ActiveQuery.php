@@ -6,6 +6,7 @@ namespace Yiisoft\ActiveRecord;
 
 use Closure;
 use InvalidArgumentException;
+use LogicException;
 use ReflectionException;
 use Throwable;
 use Yiisoft\ActiveRecord\Internal\ArArrayHelper;
@@ -122,6 +123,11 @@ class ActiveQuery extends Query implements ActiveQueryInterface
     private array $with = [];
     private bool $multiple = false;
     private ?ActiveRecordInterface $primaryModel = null;
+    /**
+     * @var ActiveRecordInterface|null The model of the query the relation is loaded for with {@see with()}. Its casters
+     * convert the link values when the primary models are arrays.
+     */
+    private ?ActiveRecordInterface $withPrimaryModel = null;
     /** @var array<string, string> */
     private array $link = [];
 
@@ -306,7 +312,9 @@ class ActiveQuery extends Query implements ActiveQueryInterface
 
         $whereCondition = $query->getWhere();
         if ($whereCondition !== null) {
-            $query->setWhere(Typecaster::toDatabaseCondition($whereCondition, $this->getModel()));
+            $query->setWhere(
+                Typecaster::toDatabaseCondition($whereCondition, $this->getModel(), $this->getPrimaryTableAliases()),
+            );
         }
 
         return $query;
@@ -617,7 +625,7 @@ class ActiveQuery extends Query implements ActiveQueryInterface
 
     public function populateRelation(string $name, array &$primaryModels): array
     {
-        return RelationPopulator::populate($this, $name, $primaryModels);
+        return RelationPopulator::populate($this, $name, $primaryModels, $this->withPrimaryModel);
     }
 
     public function isMultiple(): bool
@@ -733,6 +741,20 @@ class ActiveQuery extends Query implements ActiveQueryInterface
     }
 
     /**
+     * @return string[] The aliases the model's table is used with in the query.
+     */
+    private function getPrimaryTableAliases(): array
+    {
+        try {
+            [, $alias] = TableNameAndAliasResolver::resolve($this);
+        } catch (LogicException) {
+            return [];
+        }
+
+        return [$alias];
+    }
+
+    /**
      * Removes duplicated rows by checking their primary key values.
      *
      * This method is mainly called when a join query is performed, which may cause duplicated rows being returned.
@@ -834,11 +856,11 @@ class ActiveQuery extends Query implements ActiveQueryInterface
                 $relation->asArray($this->asArray);
             }
 
-            if ($relation::class === self::class) {
-                RelationPopulator::populate($relation, $name, $models, $primaryModel);
-            } else {
-                $relation->populateRelation($name, $models);
+            if ($relation instanceof self) {
+                $relation->withPrimaryModel = $primaryModel;
             }
+
+            $relation->populateRelation($name, $models);
         }
     }
 
