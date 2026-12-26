@@ -43,11 +43,14 @@ use function is_float;
 use function is_int;
 use function is_string;
 use function is_subclass_of;
+use function preg_match;
 use function sprintf;
 use function strrpos;
+use function strtolower;
 use function strtoupper;
 use function strtr;
 use function substr;
+use function trim;
 
 /**
  * @internal
@@ -187,9 +190,41 @@ final class Typecaster
         ActiveRecordInterface $model,
         array $tableAliases = [],
     ): array|ExpressionInterface|string|null {
-        $tableNames = array_map(self::unquoteName(...), [$model->tableName(), ...$tableAliases]);
+        $tableNames = array_map(self::normalizeTableName(...), [$model->tableName(), ...$tableAliases]);
 
         return self::convertCondition($condition, $model, $tableNames);
+    }
+
+    /**
+     * Finds the aliases a table is used with in the tables of a query.
+     *
+     * @param array<mixed> $tables The tables as `FROM` and `JOIN` take them: `'customer c'` or `['c' => 'customer']`.
+     * @return string[]
+     */
+    public static function findTableAliases(array $tables, string $tableName): array
+    {
+        $tableName = self::normalizeTableName($tableName);
+        $aliases = [];
+
+        foreach ($tables as $alias => $table) {
+            if (!is_string($table)) {
+                continue;
+            }
+
+            if (!is_string($alias)) {
+                if (preg_match('/^(.+?)\s+(?:as\s+)?(\S+)$/i', trim($table), $matches) !== 1) {
+                    continue;
+                }
+
+                [, $table, $alias] = $matches;
+            }
+
+            if (self::normalizeTableName($table) === $tableName) {
+                $aliases[] = $alias;
+            }
+        }
+
+        return $aliases;
     }
 
     public static function reset(): void
@@ -400,7 +435,7 @@ final class Typecaster
     }
 
     /**
-     * @param string[] $tableNames Unquoted names the model's table is used with.
+     * @param string[] $tableNames Normalized names the model's table is used with.
      *
      * @return string|null The property name, or `null` when the column is qualified with the name of another table.
      */
@@ -409,7 +444,7 @@ final class Typecaster
         $dotPos = strrpos($column, '.');
 
         if ($dotPos !== false) {
-            if (!in_array(self::unquoteName(substr($column, 0, $dotPos)), $tableNames, true)) {
+            if (!in_array(self::normalizeTableName(substr($column, 0, $dotPos)), $tableNames, true)) {
                 return null;
             }
 
@@ -421,7 +456,21 @@ final class Typecaster
 
     private static function unquoteName(string $name): string
     {
-        return strtr($name, ['{{%' => '', '{{' => '', '}}' => '', '[[' => '', ']]' => '', '"' => '', '`' => '']);
+        return strtr(
+            $name,
+            ['{{%' => '', '{{' => '', '}}' => '', '[[' => '', ']]' => '', '[' => '', ']' => '', '"' => '', '`' => ''],
+        );
+    }
+
+    /**
+     * Table names are compared without quotes, the schema name and the case, as a database does for unquoted names.
+     */
+    private static function normalizeTableName(string $name): string
+    {
+        $name = trim(self::unquoteName($name));
+        $dotPos = strrpos($name, '.');
+
+        return strtolower($dotPos === false ? $name : substr($name, $dotPos + 1));
     }
 
     /**

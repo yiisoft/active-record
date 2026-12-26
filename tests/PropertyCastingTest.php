@@ -517,6 +517,56 @@ abstract class PropertyCastingTest extends TestCase
         );
     }
 
+    public function testConditionOnAliasOfModelTableIsCast(): void
+    {
+        $email = new EmailAddress('user1@example.com');
+        $queries = [
+            CastCustomer::query()->where(['{{customer}}.[[email]]' => $email]),
+            CastCustomer::query()->from('{{customer}} {{c}}')->where(['{{c}}.[[email]]' => $email]),
+            CastCustomer::query()
+                ->alias('c')
+                ->innerJoin('{{customer}} {{c2}}', '{{c2}}.[[id]] = {{c}}.[[id]]')
+                ->where(['{{c2}}.[[email]]' => $email]),
+            CastCustomer::query()
+                ->alias('c')
+                ->innerJoin(['c2' => 'customer'], '{{c2}}.[[id]] = {{c}}.[[id]]')
+                ->where(['{{c2}}.[[email]]' => $email]),
+        ];
+
+        foreach ($queries as $query) {
+            $this->assertSame(1, $query->count());
+        }
+
+        $queryBuilder = self::db()->getQueryBuilder();
+
+        $this->assertSame(
+            ['C.email' => 'user1@example.com'],
+            CastCustomer::query()->alias('c')->where(['C.email' => $email])->prepare($queryBuilder)->getWhere(),
+        );
+        $this->assertSame(
+            ['c.email' => 'user1@example.com'],
+            CastCustomer::query()->from('customer AS c')->where(['c.email' => $email])->prepare($queryBuilder)->getWhere(),
+        );
+
+        $model = new CastCustomer();
+
+        $this->assertSame(
+            [
+                'Customer.email' => 'user1@example.com',
+                'main.customer.email' => 'user1@example.com',
+                '[customer].[email]' => 'user1@example.com',
+            ],
+            Typecaster::toDatabaseCondition(
+                ['Customer.email' => $email, 'main.customer.email' => $email, '[customer].[email]' => $email],
+                $model,
+            ),
+        );
+        $this->assertSame(
+            ['c', '"c2"'],
+            Typecaster::findTableAliases(['c' => 'main.customer', '"Customer" "c2"', 'customer', 'profile p', 5], 'customer'),
+        );
+    }
+
     public function testWithRelationOfActiveQuerySubclassAsArray(): void
     {
         $customers = CastQueryCustomer::query()->with('profile')->asArray()->orderBy('id')->all();

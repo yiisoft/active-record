@@ -313,7 +313,11 @@ class ActiveQuery extends Query implements ActiveQueryInterface
         $whereCondition = $query->getWhere();
         if ($whereCondition !== null) {
             $query->setWhere(
-                Typecaster::toDatabaseCondition($whereCondition, $this->getModel(), $this->getPrimaryTableAliases()),
+                Typecaster::toDatabaseCondition(
+                    $whereCondition,
+                    $this->getModel(),
+                    $this->getPrimaryTableAliases($query),
+                ),
             );
         }
 
@@ -743,15 +747,30 @@ class ActiveQuery extends Query implements ActiveQueryInterface
     /**
      * @return string[] The aliases the model's table is used with in the query.
      */
-    private function getPrimaryTableAliases(): array
+    private function getPrimaryTableAliases(QueryInterface $query): array
     {
-        try {
-            [, $alias] = TableNameAndAliasResolver::resolve($this);
-        } catch (LogicException) {
-            return [];
+        $tables = $query->getFrom();
+
+        foreach ($query->getJoins() as $join) {
+            /** @var mixed $table */
+            $table = $join[1] ?? null;
+
+            if (is_array($table)) {
+                $tables = [...$tables, ...$table];
+            } else {
+                $tables[] = $table;
+            }
         }
 
-        return [$alias];
+        $aliases = Typecaster::findTableAliases($tables, $this->getPrimaryTableName());
+
+        try {
+            [, $alias] = TableNameAndAliasResolver::resolve($this);
+            $aliases[] = $alias;
+        } catch (LogicException) {
+        }
+
+        return $aliases;
     }
 
     /**
