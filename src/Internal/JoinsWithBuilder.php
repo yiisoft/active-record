@@ -120,11 +120,8 @@ final class JoinsWithBuilder
                     $relation = $relations[$fullName];
                 }
 
-                if ($relation instanceof ActiveQueryInterface) { // @phpstan-ignore instanceof.alwaysTrue
-                    $primaryModel = $relation->getModel();
-                    $parent = $relation;
-                }
-
+                $primaryModel = $relation->getModel();
+                $parent = $relation;
                 $prefix = $fullName;
                 $name = $childName;
             }
@@ -138,13 +135,11 @@ final class JoinsWithBuilder
                     $callback($relation);
                 }
 
-                if ($relation instanceof ActiveQueryInterface && !empty($relation->getJoinsWith())) { // @phpstan-ignore instanceof.alwaysTrue
+                if (!empty($relation->getJoinsWith())) {
                     self::build($relation);
                 }
 
-                if ($relation instanceof ActiveQueryInterface) { // @phpstan-ignore instanceof.alwaysTrue
-                    self::joinWithRelation($query, $parent, $relation, $joinWith->getJoinType($fullName));
-                }
+                self::joinWithRelation($query, $parent, $relation, $joinWith->getJoinType($fullName));
             }
         }
     }
