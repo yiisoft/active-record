@@ -4,8 +4,7 @@
 
 - Chg #599: Replace Psalm with PHPStan (@vjik)
 - Enh #601: Add PHP 8.6 support (@vjik)
-- Enh #599: Narrow `LazyLoadException::getSolution()` return type to `string` (@vjik)
-- Enh #590, #594, #596: Add `LazyLoadGuardTrait` and `LazyLoadGuard` to detect N+1 queries (@KalimeroMK)
+- New #590, #594, #596, #599: Add `LazyLoadGuardTrait` and `LazyLoadGuard` to detect N+1 queries (@KalimeroMK)
 - Bug #552: Reset the relation that has the same name as a property when the property is unset (@KalimeroMK)
 
 ## 1.1.0 May 14, 2026
