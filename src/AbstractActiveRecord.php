@@ -296,103 +296,29 @@ abstract class AbstractActiveRecord implements ActiveRecordInterface
         return array_key_exists($name, $this->related);
     }
 
-    public function link(string $relationName, ActiveRecordInterface $linkModel, array $extraColumns = []): void
+    public function link(string $relationName, ActiveRecordInterface|array $linkModel, array $extraColumns = []): void
     {
-        $viaModel = null;
-        $viaTable = null;
-        $relation = $this->relationQuery($relationName);
-        $via = $relation->getVia();
+        if ($linkModel instanceof ActiveRecordInterface) {
+            $this->linkModel($relationName, $linkModel, $extraColumns);
+            return;
+        }
 
-        if ($via !== null) {
-            if ($this->isNew() || $linkModel->isNew()) {
-                throw new InvalidCallException(
-                    'Unable to link models: the models being linked cannot be newly created.',
-                );
-            }
-
-            if (is_array($via)) {
-                [$viaName, $viaRelation] = $via;
-                $viaModel = $viaRelation->getModel();
-                // unset $viaName so that it can be reloaded to reflect the change.
-                unset($this->related[$viaName]);
-            } else {
-                $viaRelation = $via;
-                $from = $via->getFrom();
-                $viaTable = reset($from);
-            }
-
-            $columns = [];
-
-            $viaLink = $viaRelation->getLink();
-
-            foreach ($viaLink as $a => $b) {
-                $columns[$a] = $this->get($b);
-            }
-
-            $link = $relation->getLink();
-
-            foreach ($link as $a => $b) {
-                $columns[$b] = $linkModel->get($a);
-            }
-
-            foreach ($extraColumns as $k => $v) {
-                $columns[$k] = $v;
-            }
-
-            if ($viaModel !== null) {
-                foreach ($columns as $column => $value) {
-                    $viaModel->set($column, $value);
-                }
-
-                $viaModel->insert();
-            } elseif (is_string($viaTable)) {
-                $this->db()->createCommand()->insert($viaTable, $columns)->execute();
-            }
-        } else {
-            $link = $relation->getLink();
-            $p1 = $linkModel->isPrimaryKey(array_keys($link));
-            $p2 = $this->isPrimaryKey(array_values($link));
-
-            if ($p1 && $p2) {
-                if ($this->isNew() && $linkModel->isNew()) {
-                    throw new InvalidCallException('Unable to link models: at most one model can be newly created.');
-                }
-
-                if ($this->isNew()) {
-                    $this->bindModels(array_flip($link), $this, $linkModel);
-                } else {
-                    $this->bindModels($link, $linkModel, $this);
-                }
-            } elseif ($p1) {
-                $this->bindModels(array_flip($link), $this, $linkModel);
-            } elseif ($p2) {
-                $this->bindModels($link, $linkModel, $this);
-            } else {
-                throw new InvalidCallException(
-                    'Unable to link models: the link defining the relation does not involve any primary key.',
+        foreach ($linkModel as $model) {
+            if (!$model instanceof ActiveRecordInterface) {
+                throw new InvalidArgumentException(
+                    'Unable to link models: each model must be an instance of ' . ActiveRecordInterface::class . '.',
                 );
             }
         }
 
-        // Update lazily loaded related objects.
-        if (!$relation->isMultiple()) {
-            $this->related[$relationName] = $linkModel;
-        } elseif (isset($this->related[$relationName])) {
-            $indexBy = $relation->getIndexBy();
-            if ($indexBy !== null) {
-                /**
-                 * We assume that the index is always string, int or null.
-                 * @var int|string|null $index
-                 */
-                $index = $indexBy instanceof Closure
-                    ? $indexBy($linkModel)
-                    : $linkModel->get($indexBy);
-                if ($index !== null) {
-                    $this->related[$relationName][$index] = $linkModel; // @phpstan-ignore offsetAccess.nonOffsetAccessible
-                }
-            } else {
-                $this->related[$relationName][] = $linkModel; // @phpstan-ignore offsetAccess.nonOffsetAccessible
-            }
+        if (!$this->relationQuery($relationName)->isMultiple() && count($linkModel) > 1) {
+            throw new InvalidArgumentException(
+                'Unable to link models: the relation "' . $relationName . '" accepts a single model.',
+            );
+        }
+
+        foreach ($linkModel as $model) {
+            $this->linkModel($relationName, $model, $extraColumns);
         }
     }
 
@@ -1006,6 +932,109 @@ abstract class AbstractActiveRecord implements ActiveRecordInterface
         }
 
         unset($this->relationsDependencies[$propertyName]);
+    }
+
+    /**
+     * @param array<string, mixed> $extraColumns
+     */
+    private function linkModel(string $relationName, ActiveRecordInterface $linkModel, array $extraColumns): void
+    {
+        $viaModel = null;
+        $viaTable = null;
+        $relation = $this->relationQuery($relationName);
+        $via = $relation->getVia();
+
+        if ($via !== null) {
+            if ($this->isNew() || $linkModel->isNew()) {
+                throw new InvalidCallException(
+                    'Unable to link models: the models being linked cannot be newly created.',
+                );
+            }
+
+            if (is_array($via)) {
+                [$viaName, $viaRelation] = $via;
+                $viaModel = $viaRelation->getModel();
+                // unset $viaName so that it can be reloaded to reflect the change.
+                unset($this->related[$viaName]);
+            } else {
+                $viaRelation = $via;
+                $from = $via->getFrom();
+                $viaTable = reset($from);
+            }
+
+            $columns = [];
+
+            $viaLink = $viaRelation->getLink();
+
+            foreach ($viaLink as $a => $b) {
+                $columns[$a] = $this->get($b);
+            }
+
+            $link = $relation->getLink();
+
+            foreach ($link as $a => $b) {
+                $columns[$b] = $linkModel->get($a);
+            }
+
+            foreach ($extraColumns as $k => $v) {
+                $columns[$k] = $v;
+            }
+
+            if ($viaModel !== null) {
+                foreach ($columns as $column => $value) {
+                    $viaModel->set($column, $value);
+                }
+
+                $viaModel->insert();
+            } elseif (is_string($viaTable)) {
+                $this->db()->createCommand()->insert($viaTable, $columns)->execute();
+            }
+        } else {
+            $link = $relation->getLink();
+            $p1 = $linkModel->isPrimaryKey(array_keys($link));
+            $p2 = $this->isPrimaryKey(array_values($link));
+
+            if ($p1 && $p2) {
+                if ($this->isNew() && $linkModel->isNew()) {
+                    throw new InvalidCallException('Unable to link models: at most one model can be newly created.');
+                }
+
+                if ($this->isNew()) {
+                    $this->bindModels(array_flip($link), $this, $linkModel);
+                } else {
+                    $this->bindModels($link, $linkModel, $this);
+                }
+            } elseif ($p1) {
+                $this->bindModels(array_flip($link), $this, $linkModel);
+            } elseif ($p2) {
+                $this->bindModels($link, $linkModel, $this);
+            } else {
+                throw new InvalidCallException(
+                    'Unable to link models: the link defining the relation does not involve any primary key.',
+                );
+            }
+        }
+
+        // Update lazily loaded related objects.
+        if (!$relation->isMultiple()) {
+            $this->related[$relationName] = $linkModel;
+        } elseif (isset($this->related[$relationName])) {
+            $indexBy = $relation->getIndexBy();
+            if ($indexBy !== null) {
+                /**
+                 * We assume that the index is always string, int or null.
+                 * @var int|string|null $index
+                 */
+                $index = $indexBy instanceof Closure
+                    ? $indexBy($linkModel)
+                    : $linkModel->get($indexBy);
+                if ($index !== null) {
+                    $this->related[$relationName][$index] = $linkModel; // @phpstan-ignore offsetAccess.nonOffsetAccessible
+                }
+            } else {
+                $this->related[$relationName][] = $linkModel; // @phpstan-ignore offsetAccess.nonOffsetAccessible
+            }
+        }
     }
 
     /**

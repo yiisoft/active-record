@@ -11,6 +11,7 @@ use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use Yiisoft\ActiveRecord\ActiveQuery;
+use Yiisoft\ActiveRecord\ActiveRecordInterface;
 use Yiisoft\ActiveRecord\Event\AfterDelete;
 use Yiisoft\ActiveRecord\Event\EventDispatcherProvider;
 use Yiisoft\ActiveRecord\Internal\ArArrayHelper;
@@ -60,6 +61,7 @@ use Yiisoft\Test\Support\EventDispatcher\SimpleEventDispatcher;
 
 use function in_array;
 use function count;
+use function array_slice;
 
 use const PHP_VERSION_ID;
 
@@ -1689,6 +1691,182 @@ abstract class ActiveRecordTest extends TestCase
         $itemIds = ArArrayHelper::getColumn($orderItems, 'id');
 
         $this->assertContains(3, $itemIds);
+    }
+
+    public function testLinkSeveralModelsViaModel(): void
+    {
+        $this->reloadFixtureAfterTest();
+
+        $order = Order::query()->findByPk(1);
+        $this->assertNotNull($order);
+        $this->assertCount(2, $order->getItems());
+
+        $items = Item::query()->where(['id' => [3, 4, 5]])->orderBy('id')->all();
+        $this->assertCount(3, $items);
+
+        $order->link('items', $items, ['quantity' => 10, 'subtotal' => 100]);
+
+        $this->assertSame([1, 2, 3, 4, 5], ArArrayHelper::getColumn($order->getItems(), 'id'));
+        $this->assertCount(5, $order->getOrderItems());
+
+        foreach ([3, 4, 5] as $itemId) {
+            $orderItem = OrderItem::query()->findByPk([1, $itemId]);
+
+            $this->assertInstanceOf(OrderItem::class, $orderItem);
+            $this->assertEquals(10, $orderItem->getQuantity());
+            $this->assertEquals(100, $orderItem->getSubtotal());
+        }
+    }
+
+    public function testLinkSeveralModelsViaTable(): void
+    {
+        $this->reloadFixtureAfterTest();
+
+        $customer = Customer::query()->findByPk(1);
+        $this->assertNotNull($customer);
+
+        $items = Item::query()->where(['id' => [3, 4]])->orderBy('id')->all();
+        $this->assertCount(2, $items);
+
+        $customer->link('orderItems', $items, ['quantity' => 5, 'subtotal' => 50.00]);
+
+        foreach ([3, 4] as $itemId) {
+            $orderItem = OrderItem::query()->findByPk([1, $itemId]);
+
+            $this->assertInstanceOf(OrderItem::class, $orderItem);
+            $this->assertEquals(5, $orderItem->getQuantity());
+            $this->assertEquals(50, $orderItem->getSubtotal());
+        }
+    }
+
+    public function testLinkArrayWithValueThatIsNotModel(): void
+    {
+        $this->reloadFixtureAfterTest();
+
+        $order = Order::query()->findByPk(1);
+        $this->assertNotNull($order);
+
+        $item = Item::query()->findByPk(3);
+        $this->assertNotNull($item);
+
+        try {
+            $order->link('items', [$item, 'not a model'], ['quantity' => 10, 'subtotal' => 100]);
+            $this->fail('An exception is expected.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertSame(
+                'Unable to link models: each model must be an instance of ' . ActiveRecordInterface::class . '.',
+                $exception->getMessage(),
+            );
+        }
+
+        // Nothing is linked before the exception is thrown.
+        $this->assertSame(2, OrderItem::query()->where(['order_id' => 1])->count());
+    }
+
+    public function testLinkSeveralModelsKeepsModelsLinkedBeforeFailure(): void
+    {
+        $this->reloadFixtureAfterTest();
+
+        $order = Order::query()->findByPk(1);
+        $this->assertNotNull($order);
+
+        $item = Item::query()->findByPk(3);
+        $this->assertNotNull($item);
+
+        try {
+            $order->link('items', [$item, new Item()], ['quantity' => 10, 'subtotal' => 100]);
+            $this->fail('An exception is expected.');
+        } catch (InvalidCallException $exception) {
+            $this->assertSame(
+                'Unable to link models: the models being linked cannot be newly created.',
+                $exception->getMessage(),
+            );
+        }
+
+        $this->assertInstanceOf(OrderItem::class, OrderItem::query()->findByPk([1, 3]));
+        $this->assertSame(3, OrderItem::query()->where(['order_id' => 1])->count());
+    }
+
+    public function testLinkSeveralModelsOfHasManyRelation(): void
+    {
+        $this->reloadFixtureAfterTest();
+
+        $customer = Customer::query()->findByPk(1);
+        $this->assertNotNull($customer);
+        $this->assertCount(1, $customer->getOrders());
+
+        $orders = [];
+        foreach ([100, 200] as $total) {
+            $order = new Order();
+            $order->setTotal($total);
+            $order->setCreatedAt(time());
+            $orders[] = $order;
+        }
+
+        $customer->link('orders', $orders);
+
+        foreach ($orders as $order) {
+            $this->assertFalse($order->isNew());
+            $this->assertSame(1, $order->getCustomerId());
+        }
+
+        // The relation was populated before, so both records are added to it in the order given.
+        $this->assertCount(3, $customer->getOrders());
+        $this->assertSame($orders, array_slice($customer->getOrders(), 1));
+        $this->assertSame(3, Order::query()->where(['customer_id' => 1])->count());
+    }
+
+    public function testLinkEmptyArray(): void
+    {
+        $order = Order::query()->findByPk(1);
+        $this->assertNotNull($order);
+
+        $order->link('items', []);
+
+        $this->assertFalse($order->isRelationPopulated('items'));
+        $this->assertCount(2, $order->getItems());
+        $this->assertSame(2, OrderItem::query()->where(['order_id' => 1])->count());
+    }
+
+    public function testLinkArrayWithOneModelOfHasOneRelation(): void
+    {
+        $this->reloadFixtureAfterTest();
+
+        $customer = Customer::query()->findByPk(1);
+        $this->assertNotNull($customer);
+
+        $order = new Order();
+        $order->setTotal(100);
+        $order->setCreatedAt(time());
+
+        $order->link('customer', [$customer]);
+
+        $this->assertFalse($order->isNew());
+        $this->assertSame(1, $order->getCustomerId());
+        $this->assertSame($customer, $order->getCustomer());
+    }
+
+    public function testLinkSeveralModelsOfHasOneRelation(): void
+    {
+        $order = Order::query()->findByPk(2);
+        $this->assertNotNull($order);
+
+        $customers = Customer::query()->where(['id' => [1, 3]])->all();
+        $this->assertCount(2, $customers);
+
+        try {
+            $order->link('customer', $customers);
+            $this->fail('An exception is expected.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertSame(
+                'Unable to link models: the relation "customer" accepts a single model.',
+                $exception->getMessage(),
+            );
+        }
+
+        // Nothing is linked before the exception is thrown.
+        $this->assertSame(2, $order->getCustomerId());
+        $this->assertSame(2, Order::query()->findByPk(2)?->getCustomerId());
     }
 
     public function testLinkBothNewRecordsWithSharedPrimaryKey(): void
