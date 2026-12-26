@@ -2,6 +2,7 @@
 
 ## 1.2.1 under development
 
+- New #603: Allow linking several models at once with `ActiveRecordInterface::link()` (@KalimeroMK)
 - Enh #602: Remove redundant `ActiveQueryInterface` checks in `JoinsWithBuilder` (@vjik)
 
 ## 1.2.0 December 26, 2026
