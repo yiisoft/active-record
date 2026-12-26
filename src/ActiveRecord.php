@@ -108,7 +108,7 @@ class ActiveRecord extends AbstractActiveRecord
     {
         foreach ($this->tableSchema()->getColumns() as $name => $column) {
             if ($column->getDefaultValue() !== null && (!$skipIfSet || $this->get($name) === null)) {
-                $this->set($name, $column->getDefaultValue());
+                $this->set($name, Typecaster::castValue($name, $column->getDefaultValue(), $this));
             }
         }
 
@@ -140,7 +140,10 @@ class ActiveRecord extends AbstractActiveRecord
         }
 
         $values = $this->newPropertyValues($properties);
-        $primaryKeys = $this->db()->createCommand()->insertReturningPks($this->tableName(), $values);
+        $primaryKeys = $this->db()->createCommand()->insertReturningPks(
+            $this->tableName(),
+            Typecaster::toDatabase($values, $this),
+        );
 
         $this->populateRawValues($primaryKeys, $values);
     }
@@ -155,6 +158,8 @@ class ActiveRecord extends AbstractActiveRecord
         $returnProperties = $insertProperties !== null
             ? array_merge($this->primaryKey(), array_keys($insertValues))
             : null;
+
+        $dbUpdateProperties = $updateProperties;
 
         if (is_array($updateProperties)) {
             /**
@@ -171,10 +176,17 @@ class ActiveRecord extends AbstractActiveRecord
             if ($returnProperties !== null) {
                 $returnProperties = array_merge($returnProperties, array_keys($updateProperties));
             }
+
+            $dbUpdateProperties = Typecaster::toDatabase($updateProperties, $this);
         }
 
         $returnedValues = $this->db()->createCommand()
-            ->upsertReturning($this->tableName(), $insertValues, $updateProperties, $returnProperties);
+            ->upsertReturning(
+                $this->tableName(),
+                Typecaster::toDatabase($insertValues, $this),
+                $dbUpdateProperties,
+                $returnProperties,
+            );
 
         $this->populateRawValues($returnedValues);
     }

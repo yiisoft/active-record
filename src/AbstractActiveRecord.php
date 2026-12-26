@@ -10,6 +10,7 @@ use LogicException;
 use ReflectionClass;
 use Throwable;
 use Yiisoft\ActiveRecord\Internal\ArArrayHelper;
+use Yiisoft\ActiveRecord\Internal\Typecaster;
 use Yiisoft\Db\Connection\ConnectionInterface;
 use Yiisoft\Db\Connection\ConnectionProvider;
 use Yiisoft\Db\Exception\Exception;
@@ -155,7 +156,7 @@ abstract class AbstractActiveRecord implements ActiveRecordInterface
          * @var float|int|string|null We assume primary key old value always is float, int, string or null.
          */
         return match (count($keys)) {
-            1 => $this->oldValues[$keys[0]] ?? null,
+            1 => Typecaster::toDatabaseKeyValue($this->oldValues[$keys[0]] ?? null, $keys[0], $this),
             0 => throw new LogicException(
                 static::class . ' does not have a primary key. You should either define a primary key for '
                 . $this->tableName() . ' table or override the primaryKey() method.',
@@ -179,7 +180,7 @@ abstract class AbstractActiveRecord implements ActiveRecordInterface
 
         $values = [];
         foreach ($keys as $name) {
-            $values[$name] = $this->oldValues[$name] ?? null;
+            $values[$name] = Typecaster::toDatabaseKeyValue($this->oldValues[$name] ?? null, $name, $this);
         }
 
         /**
@@ -197,7 +198,7 @@ abstract class AbstractActiveRecord implements ActiveRecordInterface
          * @var float|int|string|null We assume primary key value always is float, int, string or null.
          */
         return match (count($keys)) {
-            1 => $this->get($keys[0]),
+            1 => Typecaster::toDatabaseKeyValue($this->get($keys[0]), $keys[0], $this),
             0 => throw new LogicException(
                 static::class . ' does not have a primary key. You should either define a primary key for '
                 . $this->tableName() . ' table or override the primaryKey() method.',
@@ -221,7 +222,7 @@ abstract class AbstractActiveRecord implements ActiveRecordInterface
 
         $values = [];
         foreach ($keys as $name) {
-            $values[$name] = $this->get($name);
+            $values[$name] = Typecaster::toDatabaseKeyValue($this->get($name), $name, $this);
         }
 
         /**
@@ -530,7 +531,13 @@ abstract class AbstractActiveRecord implements ActiveRecordInterface
     {
         $command = $this->db()->createCommand();
 
-        $command->update($this->tableName(), $propertyValues, $condition, $from, $params);
+        $command->update(
+            $this->tableName(),
+            Typecaster::toDatabase($propertyValues, $this),
+            $condition,
+            $from,
+            $params,
+        );
 
         return $command->execute();
     }

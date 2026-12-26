@@ -216,6 +216,93 @@ Notes:
 - ❌ It is slower than explicitly defined properties, it is not optimized by PHP opcache and uses more memory.
   Sometimes it can be 100 times slower than explicitly defined properties;
 
+## Property Typecasting
+
+In addition to database column typecasting from `yiisoft/db`, Active Record casts model properties based on their PHP
+types and `#[Cast]` attributes.
+
+### Backed enums and dates
+
+Typed `BackedEnum` and `DateTimeInterface` (`DateTimeImmutable`, `DateTime`, or subclasses) properties are cast
+automatically when populating records, loading default values, and querying with `asArray()` — including Unix timestamp
+`INTEGER`, `BIGINT`, `FLOAT`, `DECIMAL`, and `VARCHAR` columns:
+
+```php
+use DateTimeImmutable;
+use Yiisoft\ActiveRecord\ActiveRecord;
+
+enum UserStatus: int
+{
+    case Inactive = 0;
+    case Active = 1;
+}
+
+final class User extends ActiveRecord
+{
+    public int $id;
+    public UserStatus $status = UserStatus::Active;
+    public DateTimeImmutable $created_at;
+    public ?DateTimeImmutable $deleted_at = null;
+}
+```
+
+### Custom property casters (`#[Cast]`)
+
+For value objects, DTOs, or arrays of objects, implement `Yiisoft\ActiveRecord\PropertyCasterInterface` and attach it
+with `#[Cast]`:
+
+```php
+use Yiisoft\ActiveRecord\ActiveRecord;
+use Yiisoft\ActiveRecord\Cast;
+use Yiisoft\ActiveRecord\PropertyCasterInterface;
+
+final class EmailAddress
+{
+    public function __construct(public readonly string $value) {}
+}
+
+final class EmailAddressCaster implements PropertyCasterInterface
+{
+    public function toPhp(mixed $value): ?EmailAddress
+    {
+        return $value === null || $value instanceof EmailAddress
+            ? $value
+            : new EmailAddress((string) $value);
+    }
+
+    public function toDatabase(mixed $value): ?string
+    {
+        return $value instanceof EmailAddress ? $value->value : $value;
+    }
+}
+
+final class User extends ActiveRecord
+{
+    public int $id;
+
+    #[Cast(EmailAddressCaster::class)]
+    public EmailAddress $email;
+}
+```
+
+You can also pass a configured caster instance (`#[Cast(new MoneyCaster('EUR'))]`) or place `#[Cast]` on the class
+(or a trait) with property names when using `MagicPropertiesTrait` or dynamic properties:
+
+```php
+use DateTimeImmutable;
+use Yiisoft\ActiveRecord\ActiveRecord;
+use Yiisoft\ActiveRecord\Cast;
+use Yiisoft\ActiveRecord\Trait\MagicPropertiesTrait;
+
+#[Cast(UserStatus::class, 'status')]
+#[Cast(DateTimeImmutable::class, 'created_at')]
+#[Cast(EmailAddressCaster::class, 'email')]
+final class User extends ActiveRecord
+{
+    use MagicPropertiesTrait;
+}
+```
+
 ## Constructor
 
 Optionally, you can define a constructor to initialize the properties.

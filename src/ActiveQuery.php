@@ -520,7 +520,7 @@ class ActiveQuery extends Query implements ActiveQueryInterface
 
     public function findByPk(array|float|int|string $values): array|ActiveRecordInterface|null
     {
-        $values = (array) $values;
+        $values = array_values((array) $values);
 
         $model = $this->getModel();
         $primaryKey = $model->primaryKey();
@@ -535,15 +535,20 @@ class ActiveQuery extends Query implements ActiveQueryInterface
             );
         }
 
+        $condition = Typecaster::toDatabaseKeys(array_combine($primaryKey, $values), $model);
+
         if (!empty($this->getJoins()) || !empty($this->getJoinsWith())) {
             $tableName = $model->tableName();
+            $qualifiedCondition = [];
 
-            foreach ($primaryKey as &$pk) {
-                $pk = "$tableName.$pk";
+            foreach ($condition as $pk => $pkValue) {
+                $qualifiedCondition["$tableName.$pk"] = $pkValue;
             }
+
+            $condition = $qualifiedCondition;
         }
 
-        return (clone $this)->andWhere(array_combine($primaryKey, $values))->one();
+        return (clone $this)->andWhere($condition)->one();
     }
 
     public function sql(?string $value): static
@@ -824,7 +829,11 @@ class ActiveQuery extends Query implements ActiveQueryInterface
                 $relation->asArray($this->asArray);
             }
 
-            $relation->populateRelation($name, $models);
+            if ($relation::class === self::class) {
+                RelationPopulator::populate($relation, $name, $models, $primaryModel);
+            } else {
+                $relation->populateRelation($name, $models);
+            }
         }
     }
 

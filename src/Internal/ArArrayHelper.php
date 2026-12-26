@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Yiisoft\ActiveRecord\Internal;
 
+use BackedEnum;
 use Closure;
 use RuntimeException;
 use Traversable;
@@ -161,7 +162,11 @@ final class ArArrayHelper
         $result = [];
 
         foreach ($rows as $row) {
-            $result[(string) self::getValueByPath($row, $indexBy)] = $row; // @phpstan-ignore cast.string
+            $value = self::getValueByPath($row, $indexBy);
+            $key = $value instanceof BackedEnum
+                ? (string) $value->value
+                : (string) $value; // @phpstan-ignore cast.string
+            $result[$key] = $row;
         }
 
         return $result;
