@@ -17,7 +17,7 @@ final class OrderItemScopedModel extends ActiveRecord
 
     public static function query(ActiveRecordInterface|string|null $modelClass = null): ActiveQueryInterface
     {
-        return parent::query($modelClass)->andWhere(['>', 'quantity', 1]);
+        return parent::query($modelClass)->andWhere(['>', 'quantity', 1])->asArray();
     }
 
     public function tableName(): string

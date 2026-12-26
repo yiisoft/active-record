@@ -258,6 +258,37 @@ abstract class EventsTraitTest extends TestCase
         $this->assertCount(2, $order->relation('items'));
     }
 
+    public function testUnlinkWithDeleteUnlinksWhenJunctionRecordIsAlreadyGone(): void
+    {
+        $this->reloadFixtureAfterTest();
+
+        // The record is removed by something else between being found and being deleted, so its deletion
+        // reports no deleted row.
+        EventDispatcherProvider::set(
+            OrderItemEventsModel::class,
+            new SimpleEventDispatcher(
+                static function (object $event): void {
+                    if ($event instanceof BeforeDelete) {
+                        $event->model->deleteAll(['order_id' => 1, 'item_id' => 1]);
+                        $event->preventDefault();
+                    }
+                },
+            ),
+        );
+
+        $order = OrderWithEventsItems::query()->findByPk(1);
+        $this->assertNotNull($order);
+        $this->assertCount(2, $order->relation('items'));
+
+        $item = Item::query()->findByPk(1);
+        $this->assertNotNull($item);
+
+        $order->unlink('items', $item, true);
+
+        $this->assertNull(OrderItemEventsModel::query()->findByPk([1, 1]));
+        $this->assertCount(1, $order->relation('items'));
+    }
+
     public function testUnlinkWithDeleteAppliesDefaultConditionOfJunctionModelQuery(): void
     {
         $this->reloadFixtureAfterTest();
@@ -265,8 +296,8 @@ abstract class EventsTraitTest extends TestCase
         $order = OrderWithEventsItems::query()->findByPk(1);
         $this->assertNotNull($order);
 
-        // The query of the junction model sees only the records with quantity greater than 1:
-        // of the two records of the order that is the one of item 2.
+        // The query of the junction model sees only the records with quantity greater than 1, of the two
+        // records of the order that is the one of item 2, and returns them as arrays unless told otherwise.
         $order->unlink('scopedItems', Item::query()->findByPk(2), true);
         $order->unlink('scopedItems', Item::query()->findByPk(1), true);
 

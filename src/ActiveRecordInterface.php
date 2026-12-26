@@ -702,7 +702,7 @@ interface ActiveRecordInterface
      * and `$delete` is true, the records of the junction model are found and deleted with {@see delete()} one by one,
      * so its events are dispatched. They are found with the query of the junction model, so the conditions that query
      * has by default apply, and a record whose deletion is prevented stays, with the models still linked. A junction
-     * model without a primary key is deleted with {@see deleteAll()}.
+     * model without a primary key is deleted with {@see deleteAll()}, without its events and without those conditions.
      *
      * @param string $relationName The relation name, for example, `orders` (case-sensitive).
      * @param self $linkedModel The active record to be unlinked from the current one.
