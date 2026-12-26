@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Yiisoft\ActiveRecord\Tests;
 
 use DateTimeImmutable;
+use Yiisoft\ActiveRecord\Event\AfterDelete;
 use Yiisoft\ActiveRecord\Event\AfterInsert;
 use Yiisoft\ActiveRecord\Event\AfterSave;
 use Yiisoft\ActiveRecord\Event\AfterUpdate;
@@ -27,7 +28,10 @@ use Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\CategoryEventsModel;
 use Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\CustomerEventsModel;
 use Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\Customer;
 use Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\DefaultValueOnInsertAr;
+use Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\Item;
 use Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\Order;
+use Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\OrderItemEventsModel;
+use Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\OrderWithEventsItems;
 use Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\SetValueOnUpdateAr;
 use Yiisoft\Test\Support\EventDispatcher\SimpleEventDispatcher;
 
@@ -188,6 +192,86 @@ abstract class EventsTraitTest extends TestCase
 
         $this->assertSame(0, $model->delete());
         $this->assertNotNull(CategoryEventsModel::query()->findByPk(1));
+    }
+
+    public function testUnlinkWithDeleteDispatchesDeleteEventsOfJunctionModel(): void
+    {
+        $this->reloadFixtureAfterTest();
+
+        $deleted = [];
+
+        EventDispatcherProvider::set(
+            OrderItemEventsModel::class,
+            new SimpleEventDispatcher(
+                static function (object $event) use (&$deleted): void {
+                    if ($event instanceof BeforeDelete || $event instanceof AfterDelete) {
+                        /** @var OrderItemEventsModel $model */
+                        $model = $event->model;
+                        $deleted[] = [$event::class, $model->order_id, $model->item_id];
+                    }
+                },
+            ),
+        );
+
+        $order = OrderWithEventsItems::query()->findByPk(1);
+        $this->assertNotNull($order);
+        $this->assertCount(2, $order->relation('items'));
+
+        $item = Item::query()->findByPk(1);
+        $this->assertNotNull($item);
+
+        $order->unlink('items', $item, true);
+
+        $this->assertSame([[BeforeDelete::class, 1, 1], [AfterDelete::class, 1, 1]], $deleted);
+        $this->assertNull(OrderItemEventsModel::query()->findByPk([1, 1]));
+        $this->assertNotNull(OrderItemEventsModel::query()->findByPk([1, 2]));
+        $this->assertCount(1, $order->relation('items'));
+    }
+
+    public function testUnlinkWithDeleteKeepsJunctionRecordWhenBeforeDeletePreventsDefault(): void
+    {
+        $this->reloadFixtureAfterTest();
+
+        EventDispatcherProvider::set(
+            OrderItemEventsModel::class,
+            new SimpleEventDispatcher(
+                static function (object $event): void {
+                    if ($event instanceof BeforeDelete) {
+                        $event->preventDefault();
+                    }
+                },
+            ),
+        );
+
+        $order = OrderWithEventsItems::query()->findByPk(1);
+        $this->assertNotNull($order);
+
+        $item = Item::query()->findByPk(1);
+        $this->assertNotNull($item);
+
+        $this->assertCount(2, $order->relation('items'));
+
+        $order->unlink('items', $item, true);
+
+        $this->assertNotNull(OrderItemEventsModel::query()->findByPk([1, 1]));
+        // The models are still linked, so the populated relation keeps the item.
+        $this->assertCount(2, $order->relation('items'));
+    }
+
+    public function testUnlinkWithDeleteAppliesDefaultConditionOfJunctionModelQuery(): void
+    {
+        $this->reloadFixtureAfterTest();
+
+        $order = OrderWithEventsItems::query()->findByPk(1);
+        $this->assertNotNull($order);
+
+        // The query of the junction model sees only the records with quantity greater than 1:
+        // of the two records of the order that is the one of item 2.
+        $order->unlink('scopedItems', Item::query()->findByPk(2), true);
+        $order->unlink('scopedItems', Item::query()->findByPk(1), true);
+
+        $this->assertNull(OrderItemEventsModel::query()->findByPk([1, 2]));
+        $this->assertNotNull(OrderItemEventsModel::query()->findByPk([1, 1]));
     }
 
     public function testUpdateWithEventPrevention(): void

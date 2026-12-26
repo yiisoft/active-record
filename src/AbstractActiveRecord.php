@@ -613,7 +613,10 @@ abstract class AbstractActiveRecord implements ActiveRecordInterface
 
             if ($viaModel !== null) {
                 if ($delete) {
-                    $viaModel->deleteAll($columns);
+                    if (!$this->deleteJunctionRecords($viaModel, $columns)) {
+                        // The junction model kept its records, so the models are still linked.
+                        return;
+                    }
                 } else {
                     $viaModel->updateAll($nulls, $columns);
                 }
@@ -1006,6 +1009,38 @@ abstract class AbstractActiveRecord implements ActiveRecordInterface
         }
 
         unset($this->relationsDependencies[$propertyName]);
+    }
+
+    /**
+     * Deletes the records of the junction model that match the condition.
+     *
+     * Each record is deleted with {@see ActiveRecordInterface::delete()}, as {@see link()} creates it with
+     * {@see ActiveRecordInterface::insert()}, so what the junction model does on deletion, such as dispatching events,
+     * applies. The records are found with the query of the junction model, so the conditions that query has by
+     * default apply too. A junction model without a primary key cannot be deleted record by record, its rows are
+     * deleted with {@see ActiveRecordInterface::deleteAll()}.
+     *
+     * @param mixed[] $condition
+     *
+     * @return bool Whether the records are gone: `false` if there were records and none of them was deleted, for
+     * example because an event listener prevented it.
+     */
+    private function deleteJunctionRecords(ActiveRecordInterface $viaModel, array $condition): bool
+    {
+        if ($viaModel->primaryKey() === []) {
+            $viaModel->deleteAll($condition);
+            return true;
+        }
+
+        /** @var ActiveRecordInterface[] $records */
+        $records = $viaModel->createQuery()->andWhere($condition)->all();
+        $deleted = 0;
+
+        foreach ($records as $record) {
+            $deleted += $record->delete();
+        }
+
+        return $records === [] || $deleted > 0;
     }
 
     /**
