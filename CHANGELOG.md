@@ -1,5 +1,9 @@
 # Yii Active Record Change Log
 
+## 1.2.1 under development
+
+- no changes in this release.
+
 ## 1.2.0 December 26, 2026
 
 - New #590, #594, #596, #599: Add `LazyLoadGuardTrait` and `LazyLoadGuard` to detect N+1 queries (@KalimeroMK)
