@@ -1,10 +1,10 @@
 # Yii Active Record Change Log
 
-## 1.1.1 under development
+## 1.2.0 December 26, 2026
 
+- New #590, #594, #596, #599: Add `LazyLoadGuardTrait` and `LazyLoadGuard` to detect N+1 queries (@KalimeroMK)
 - Chg #599: Replace Psalm with PHPStan (@vjik)
 - Enh #601: Add PHP 8.6 support (@vjik)
-- New #590, #594, #596, #599: Add `LazyLoadGuardTrait` and `LazyLoadGuard` to detect N+1 queries (@KalimeroMK)
 - Bug #552: Reset the relation that has the same name as a property when the property is unset (@KalimeroMK)
 
 ## 1.1.0 May 14, 2026
