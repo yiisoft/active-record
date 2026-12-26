@@ -304,6 +304,11 @@ class ActiveQuery extends Query implements ActiveQueryInterface
             $query->andWhere($this->on);
         }
 
+        $whereCondition = $query->getWhere();
+        if ($whereCondition !== null) {
+            $query->setWhere(Typecaster::toDatabaseCondition($whereCondition, $this->getModel()));
+        }
+
         return $query;
     }
 
@@ -689,7 +694,7 @@ class ActiveQuery extends Query implements ActiveQueryInterface
 
     protected function index(array $rows): array
     {
-        return ArArrayHelper::index($this->populate($rows), $this->indexBy);
+        return ArArrayHelper::index($this->populate($rows), $this->indexBy, $this->getModel());
     }
 
     /**

@@ -13,14 +13,18 @@ use stdClass;
 use ValueError;
 use Yiisoft\ActiveRecord\ActiveRecord;
 use Yiisoft\ActiveRecord\Cast;
+use Yiisoft\ActiveRecord\Internal\ArArrayHelper;
 use Yiisoft\ActiveRecord\Internal\BackedEnumCaster;
 use Yiisoft\ActiveRecord\Internal\DateTimeCaster;
 use Yiisoft\ActiveRecord\Internal\Typecaster;
+use Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\Customer;
 use Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\Order;
+use Yiisoft\ActiveRecord\Tests\Stubs\Casting\AbstractDateTimeSubclass;
 use Yiisoft\ActiveRecord\Tests\Stubs\Casting\AbstractDummyCaster;
 use Yiisoft\ActiveRecord\Tests\Stubs\Casting\CastCategory;
 use Yiisoft\ActiveRecord\Tests\Stubs\Casting\CastCustomer;
 use Yiisoft\ActiveRecord\Tests\Stubs\Casting\CastCustomDateOrder;
+use Yiisoft\ActiveRecord\Tests\Stubs\Casting\CastDossier;
 use Yiisoft\ActiveRecord\Tests\Stubs\Casting\CastEmployee;
 use Yiisoft\ActiveRecord\Tests\Stubs\Casting\CastMagicCustomer;
 use Yiisoft\ActiveRecord\Tests\Stubs\Casting\CastNullValues;
@@ -29,19 +33,35 @@ use Yiisoft\ActiveRecord\Tests\Stubs\Casting\CastPrivateChildCustomer;
 use Yiisoft\ActiveRecord\Tests\Stubs\Casting\CastProfile;
 use Yiisoft\ActiveRecord\Tests\Stubs\Casting\CastPromotion;
 use Yiisoft\ActiveRecord\Tests\Stubs\Casting\CategoryName;
+use Yiisoft\ActiveRecord\Tests\Stubs\Casting\CompatibleOverrideDateTimeSubclass;
 use Yiisoft\ActiveRecord\Tests\Stubs\Casting\CustomerStatus;
 use Yiisoft\ActiveRecord\Tests\Stubs\Casting\CustomDateTime;
 use Yiisoft\ActiveRecord\Tests\Stubs\Casting\CustomDateTimeImmutable;
 use Yiisoft\ActiveRecord\Tests\Stubs\Casting\EmailAddress;
 use Yiisoft\ActiveRecord\Tests\Stubs\Casting\EmailAddressCaster;
+use Yiisoft\ActiveRecord\Tests\Stubs\Casting\FailingToPhpIdCaster;
+use Yiisoft\ActiveRecord\Tests\Stubs\Casting\IncompatibleDateTimeSubclass;
+use Yiisoft\ActiveRecord\Tests\Stubs\Casting\IncompatibleUnionDateTimeSubclass;
 use Yiisoft\ActiveRecord\Tests\Stubs\Casting\ItemRef;
 use Yiisoft\ActiveRecord\Tests\Stubs\Casting\NumericStringCode;
+use Yiisoft\ActiveRecord\Tests\Stubs\Casting\PureUnitEnum;
 use Yiisoft\ActiveRecord\Tests\Stubs\Casting\RequiredArgCaster;
+use Yiisoft\ActiveRecord\Tests\Stubs\Casting\StatefulCounterCaster;
+use Yiisoft\ActiveRecord\Tests\Stubs\Casting\UntypedParamDateTimeSubclass;
+use Yiisoft\ActiveRecord\Trait\MagicPropertiesTrait;
 use Yiisoft\Db\Constant\ColumnType;
+use Yiisoft\Db\Exception\InvalidCallException;
 use Yiisoft\Db\Expression\Expression;
+use Yiisoft\Db\QueryBuilder\Condition\AndX;
+use Yiisoft\Db\QueryBuilder\Condition\Between;
+use Yiisoft\Db\QueryBuilder\Condition\Equals;
+use Yiisoft\Db\QueryBuilder\Condition\In;
+use Yiisoft\Db\QueryBuilder\Condition\Not;
+use Yiisoft\Db\QueryBuilder\Condition\OrX;
 use Yiisoft\Db\Schema\Column\ColumnBuilder;
 use Yiisoft\Db\Schema\Column\ColumnInterface;
 use Yiisoft\Db\Schema\Column\DateTimeColumn;
+use Yiisoft\Db\Schema\Column\DoubleColumn;
 use Yiisoft\Db\Schema\Column\StringColumn;
 
 use const SORT_ASC;
@@ -205,7 +225,7 @@ abstract class PropertyCastingTest extends TestCase
         $this->assertNull($nullLoaded->var1);
         $this->assertNull($nullLoaded->stringcol);
 
-        $date = new DateTimeImmutable('2026-05-01T12:30:45+02:00');
+        $date = new DateTimeImmutable('2026-05-01T12:30:45.654321+02:00');
         $nullLoaded->var1 = CustomerStatus::Suspended;
         $nullLoaded->stringcol = $date;
         $nullLoaded->save();
@@ -214,8 +234,7 @@ abstract class PropertyCastingTest extends TestCase
         $updated = CastNullValues::query()->findByPk($record->id);
         $this->assertSame(CustomerStatus::Suspended, $updated->var1);
         $this->assertNotNull($updated->stringcol);
-        $this->assertSame($date->getTimestamp(), $updated->stringcol->getTimestamp());
-        $this->assertSame('+02:00', $updated->stringcol->format('P'));
+        $this->assertSame($date->format('Y-m-d\TH:i:s.uP'), $updated->stringcol->format('Y-m-d\TH:i:s.uP'));
     }
 
     public function testJsonArrayOfObjectsCasting(): void
@@ -343,7 +362,7 @@ abstract class PropertyCastingTest extends TestCase
         $this->assertSame('Excellent employee.', $employeesArray[0]['dossier']['summary']);
     }
 
-    public function testUpsertAndUpdateAllWithExpressionPassThrough(): void
+    public function testUpsert(): void
     {
         $this->reloadFixtureAfterTest();
 
@@ -368,20 +387,186 @@ abstract class PropertyCastingTest extends TestCase
         $this->assertSame(CustomerStatus::Suspended, $upsert2->status);
         $this->assertSame(2, $upsert2->profile_id?->id);
         $this->assertSame('Second', $upsert2->name);
+    }
+
+    public function testBulkOperationsAndQueriesWithCastConditions(): void
+    {
+        $this->reloadFixtureAfterTest();
 
         $affected = (new CastCustomer())->updateAll(
             [
-                'status' => new Expression('[[status]] - 1'),
-                'email' => new EmailAddress('bulk@example.com'),
+                'status' => new Expression('[[status]] + 1'),
+                'name' => 'Bulk Updated',
             ],
-            ['id' => $upsert1->id],
+            [
+                'customer.[[email]]' => new EmailAddress('user1@example.com'),
+                'status' => CustomerStatus::Active,
+            ],
         );
         $this->assertSame(1, $affected);
 
-        /** @var CastCustomer $reloaded */
-        $reloaded = CastCustomer::query()->findByPk($upsert1->id);
-        $this->assertSame(CustomerStatus::Active, $reloaded->status);
-        $this->assertSame('bulk@example.com', $reloaded->email->address);
+        /** @var CastCustomer $foundByVo */
+        $foundByVo = CastCustomer::query()
+            ->where(['email' => new EmailAddress('user1@example.com')])
+            ->andWhere(new Equals('status', CustomerStatus::Suspended))
+            ->one();
+        $this->assertSame('Bulk Updated', $foundByVo->name);
+
+        $counterRows = (new CastCustomer())->updateAllCounters(
+            ['status' => -1],
+            ['and', ['=', 'email', new EmailAddress('user1@example.com')], ['in', 'profile_id', [new ItemRef(1), new ItemRef(2)]]],
+        );
+        $this->assertSame(1, $counterRows);
+
+        /** @var list<CastOrder> $betweenOrders */
+        $betweenOrders = CastOrder::query()
+            ->where(['between', 'created_at', new DateTimeImmutable('@1325282384'), new DateTimeImmutable('@1325334482')])
+            ->orderBy('id')
+            ->all();
+        $this->assertCount(2, $betweenOrders);
+
+        /** @var list<CastOrder> $conditionObjOrders */
+        $conditionObjOrders = CastOrder::query()
+            ->where(
+                new AndX(
+                    new Between('created_at', new DateTimeImmutable('@1325282384'), new DateTimeImmutable('@1325502201')),
+                    new Not(new In('created_at', [new DateTimeImmutable('@1325334482')])),
+                ),
+            )
+            ->all();
+        $this->assertCount(2, $conditionObjOrders);
+
+        /** @var list<CastCustomer> $orCustomers */
+        $orCustomers = CastCustomer::query()
+            ->where(
+                new OrX(
+                    ['email' => [new EmailAddress('user1@example.com')]],
+                    new Equals('email', new EmailAddress('user3@example.com')),
+                ),
+            )
+            ->all();
+        $this->assertCount(2, $orCustomers);
+
+        $newDossier = new CastDossier();
+        $newDossier->department_id = new ItemRef(1);
+        $newDossier->employee_id = new ItemRef(1);
+        $newDossier->summary = 'Temp dossier';
+        $newDossier->insert();
+
+        $deleted = (new CastDossier())->deleteAll([
+            'id' => $newDossier->id,
+            'department_id' => new ItemRef(1),
+        ]);
+        $this->assertSame(1, $deleted);
+    }
+
+    public function testIndexByObjectsAndEnumCallbacks(): void
+    {
+        /** @var array<string, CastCustomer> $byEmailVo */
+        $byEmailVo = CastCustomer::query()->indexBy('email')->orderBy('id')->all();
+        $this->assertSame(['user1@example.com', 'user2@example.com', 'user3@example.com'], array_keys($byEmailVo));
+
+        /** @var array<string, array<string, mixed>> $byEmailArray */
+        $byEmailArray = CastCustomer::query()->asArray()->indexBy('email')->orderBy('id')->all();
+        $this->assertSame(['user1@example.com', 'user2@example.com', 'user3@example.com'], array_keys($byEmailArray));
+
+        /** @var array<int, CastOrder> $byCreatedAt */
+        $byCreatedAt = CastOrder::query()->indexBy('created_at')->orderBy('id')->all();
+        $this->assertSame([1325282384, 1325334482, 1325502201], array_keys($byCreatedAt));
+
+        /** @var array<int, CastCustomer> $byDotPath */
+        $byDotPath = CastCustomer::query()->with('profile')->where(['id' => [1, 3]])->indexBy('profile.id')->orderBy('id')->all();
+        $this->assertSame([1, 2], array_keys($byDotPath));
+
+        /** @var array<string, array<string, mixed>> $byArrayDotPath */
+        $byArrayDotPath = CastCustomer::query()->with('profile')->asArray()->where(['id' => [1, 3]])->indexBy('profile.description')->orderBy('id')->all();
+        $this->assertSame(['profile customer 1', 'profile customer 3'], array_keys($byArrayDotPath));
+
+        /** @var array<string, CastCategory> $byStringEnumCallback */
+        $byStringEnumCallback = CastCategory::query()
+            ->indexBy(static fn(CastCategory $category): CategoryName => $category->name)
+            ->orderBy('id')
+            ->all();
+        $this->assertSame(['Books', 'Movies'], array_keys($byStringEnumCallback));
+
+        /** @var array<int, CastCustomer> $byIntEnumCallback */
+        $byIntEnumCallback = CastCustomer::query()
+            ->where(['id' => [1, 3]])
+            ->indexBy(static fn(CastCustomer $customer): CustomerStatus => $customer->status)
+            ->orderBy('id')
+            ->all();
+        $this->assertSame([1, 2], array_keys($byIntEnumCallback));
+
+        $this->assertSame('Alpha', ArArrayHelper::normalizeIndexKey(PureUnitEnum::Alpha));
+        $this->assertSame(
+            '2026-01-01T00:00:00+00:00',
+            ArArrayHelper::normalizeIndexKey(new DateTimeImmutable('2026-01-01 00:00:00 UTC')),
+        );
+        $this->assertSame(
+            '2026-01-01T00:00:00.500000+00:00',
+            ArArrayHelper::normalizeIndexKey(new DateTimeImmutable('2026-01-01 00:00:00.500000 UTC')),
+        );
+        $stringable = new class {
+            public function __toString(): string
+            {
+                return 'str-key';
+            }
+        };
+        $this->assertSame('str-key', ArArrayHelper::normalizeIndexKey($stringable));
+        $this->assertIsString(ArArrayHelper::normalizeIndexKey(new EmailAddress('a@b.com')));
+    }
+
+    public function testStatefulCustomCasterDoesNotLeakBetweenPropertiesOrRecords(): void
+    {
+        $modelClass = new #[Cast(StatefulCounterCaster::class, 'name', 'address')] class extends ActiveRecord {
+            public int $id;
+            public ?string $name = null;
+            public ?string $address = null;
+
+            public function tableName(): string
+            {
+                return 'customer';
+            }
+        };
+
+        $first = (clone $modelClass)->populateRecord(['id' => 1, 'name' => 'user1', 'address' => 'addr1']);
+        $second = (clone $modelClass)->populateRecord(['id' => 2, 'name' => 'user2', 'address' => 'addr2']);
+
+        $this->assertSame('1:user1', $first->name);
+        $this->assertSame('1:addr1', $first->address);
+        $this->assertSame('1:user2', $second->name);
+        $this->assertSame('1:addr2', $second->address);
+
+        $dbValues = Typecaster::toDatabase(['name' => 'n', 'address' => 'a'], $first);
+        $this->assertSame(['name' => '1:n', 'address' => '1:a'], $dbValues);
+    }
+
+    public function testFailedPostInsertCastMarksRecordAsPersistedWithPrimaryKey(): void
+    {
+        $this->reloadFixtureAfterTest();
+
+        $brokenModel = new #[Cast(FailingToPhpIdCaster::class, 'id')] class extends ActiveRecord {
+            public mixed $id = null;
+            public string $description = 'Post-insert fail test';
+
+            public function tableName(): string
+            {
+                return 'profile';
+            }
+        };
+
+        try {
+            $brokenModel->insert();
+            $this->fail('Expected InvalidArgumentException from FailingToPhpIdCaster::toPhp().');
+        } catch (InvalidArgumentException $e) {
+            $this->assertSame('Cannot hydrate generated PK', $e->getMessage());
+        }
+
+        $this->assertFalse($brokenModel->isNew());
+        $this->assertNotNull($brokenModel->primaryKeyOldValue());
+
+        $this->expectException(InvalidCallException::class);
+        $brokenModel->insert();
     }
 
     public function testBackedEnumCasterUnitEdgeCases(): void
@@ -428,9 +613,22 @@ abstract class PropertyCastingTest extends TestCase
 
         $fromMutable = $interfaceCaster->toPhp(new DateTime('2026-01-01 00:00:00 UTC'));
         $this->assertInstanceOf(DateTimeImmutable::class, $fromMutable);
+        $this->assertInstanceOf(
+            DateTimeImmutable::class,
+            $immutableCaster->toPhp(new DateTime('2026-01-01 00:00:00 UTC')),
+        );
 
         $fromFloat = $immutableCaster->toPhp(1700000000.25);
         $this->assertSame('2023-11-14 22:13:20.250000', $fromFloat?->format('Y-m-d H:i:s.u'));
+
+        $fromNegativeHalfSecond = $immutableCaster->toPhp('-0.5');
+        $this->assertSame('1969-12-31 23:59:59.500000', $fromNegativeHalfSecond?->format('Y-m-d H:i:s.u'));
+
+        $fromNegativeFloat = $immutableCaster->toPhp(-10.25);
+        $this->assertSame('1969-12-31 23:59:49.750000', $fromNegativeFloat?->format('Y-m-d H:i:s.u'));
+
+        $fromExactFloat = $immutableCaster->toPhp(-10.0);
+        $this->assertSame('1969-12-31 23:59:50.000000', $fromExactFloat?->format('Y-m-d H:i:s.u'));
 
         $fromIntString = $immutableCaster->toPhp('-86400');
         $this->assertSame('1969-12-31 00:00:00', $fromIntString?->format('Y-m-d H:i:s'));
@@ -448,15 +646,49 @@ abstract class PropertyCastingTest extends TestCase
         $decimalScaleNull = new StringColumn(ColumnType::DECIMAL);
         $decimalScale0 = new StringColumn(ColumnType::DECIMAL, scale: 0);
         $decimalScale3 = new StringColumn(ColumnType::DECIMAL, scale: 3);
+        $plainStringCol = new StringColumn();
+        $doubleCol = new DoubleColumn(ColumnType::DOUBLE);
         $intCol = ColumnBuilder::integer();
 
         $sample = new DateTimeImmutable('2023-11-14 22:13:20.125000', new DateTimeZone('UTC'));
+        $preEpochHalf = new DateTimeImmutable('1969-12-31 23:59:59.500000', new DateTimeZone('UTC'));
+        $preEpochTenQuarter = new DateTimeImmutable('1969-12-31 23:59:49.750000', new DateTimeZone('UTC'));
+        $preEpochExactTen = new DateTimeImmutable('1969-12-31 23:59:50.000000', new DateTimeZone('UTC'));
         $this->assertSame('1700000000', $immutableCaster->toDatabaseForColumn($sample, $decimalScaleNull, false));
         $this->assertSame('1700000000', $immutableCaster->toDatabaseForColumn($sample, $decimalScale0, false));
         $this->assertSame('1700000000.125', $immutableCaster->toDatabaseForColumn($sample, $decimalScale3, false));
+        $this->assertSame('-0.500', $immutableCaster->toDatabaseForColumn($preEpochHalf, $decimalScale3, false));
+        $this->assertSame('0', $immutableCaster->toDatabaseForColumn($preEpochHalf, $decimalScale0, false));
+        $this->assertSame('-10.250', $immutableCaster->toDatabaseForColumn($preEpochTenQuarter, $decimalScale3, false));
+        $this->assertSame('-10.000', $immutableCaster->toDatabaseForColumn($preEpochExactTen, $decimalScale3, false));
+        $this->assertSame('1969-12-31T23:59:50+00:00', $immutableCaster->toDatabaseForColumn($preEpochExactTen, $plainStringCol, false));
+        $this->assertSame(-0.5, $immutableCaster->toDatabaseForColumn($preEpochHalf, $doubleCol, false));
         $this->assertSame($sample, $immutableCaster->toDatabaseForColumn($sample, $intCol, false));
         $this->assertSame(1700000000, $immutableCaster->toDatabaseForColumn($sample, $intCol, true));
         $this->assertNull($immutableCaster->toDatabaseForColumn(null, $intCol, true));
+
+        $magicDateOrder = new #[Cast(CompatibleOverrideDateTimeSubclass::class, 'created_at')] #[Cast(UntypedParamDateTimeSubclass::class, 'updated_at')] class extends ActiveRecord {
+            use MagicPropertiesTrait;
+
+            public function tableName(): string
+            {
+                return 'order';
+            }
+        };
+        $magicDateOrder->populateRecord(['id' => 1, 'created_at' => 1325282384, 'updated_at' => 1325282384]);
+        $this->assertInstanceOf(CompatibleOverrideDateTimeSubclass::class, $magicDateOrder->get('created_at'));
+        $this->assertInstanceOf(UntypedParamDateTimeSubclass::class, $magicDateOrder->get('updated_at'));
+
+        $customerModel = new CastCustomer();
+        $this->assertSame([1 => 'x'], Typecaster::toDatabaseCondition([1 => 'x'], $customerModel));
+        $rawExpr = new Expression('1=1');
+        $this->assertSame([$rawExpr], Typecaster::toDatabaseCondition([$rawExpr], $customerModel));
+        $this->assertSame(['EXISTS', $rawExpr], Typecaster::toDatabaseCondition(['EXISTS', $rawExpr], $customerModel));
+        $andWithScalar = Typecaster::toDatabaseCondition(new AndX(1, ['email' => new EmailAddress('a@b.com')]), $customerModel);
+        $this->assertInstanceOf(AndX::class, $andWithScalar);
+        $this->assertSame([1, ['email' => 'a@b.com']], $andWithScalar->expressions);
+
+        $this->assertSame(1, Typecaster::toDatabaseKeyValue(CustomerStatus::Active, 'status', new Customer()));
 
         $tzAwareModel = new class extends ActiveRecord {
             public DateTimeImmutable $time;
@@ -571,5 +803,45 @@ abstract class PropertyCastingTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('must be instantiable without required constructor arguments');
         $model->populateRecord(['email' => 'user1@example.com']);
+    }
+
+    public function testIncompatibleDateTimeSubclassThrowsWhenConfiguredAsCast(): void
+    {
+        foreach ([IncompatibleDateTimeSubclass::class, IncompatibleUnionDateTimeSubclass::class, AbstractDateTimeSubclass::class] as $invalidClass) {
+            $model = new class extends ActiveRecord {
+                public function tableName(): string
+                {
+                    return 'order';
+                }
+            };
+            unset($model);
+
+            try {
+                $invalidModel = match ($invalidClass) {
+                    IncompatibleDateTimeSubclass::class => new #[Cast(IncompatibleDateTimeSubclass::class, 'created_at')] class extends ActiveRecord {
+                        public function tableName(): string
+                        {
+                            return 'order';
+                        }
+                    },
+                    IncompatibleUnionDateTimeSubclass::class => new #[Cast(IncompatibleUnionDateTimeSubclass::class, 'created_at')] class extends ActiveRecord {
+                        public function tableName(): string
+                        {
+                            return 'order';
+                        }
+                    },
+                    default => new #[Cast(AbstractDateTimeSubclass::class, 'created_at')] class extends ActiveRecord {
+                        public function tableName(): string
+                        {
+                            return 'order';
+                        }
+                    },
+                };
+                $invalidModel->populateRecord(['created_at' => 1325282384]);
+                $this->fail("Expected InvalidArgumentException for $invalidClass.");
+            } catch (InvalidArgumentException $e) {
+                $this->assertStringContainsString('Invalid caster', $e->getMessage());
+            }
+        }
     }
 }

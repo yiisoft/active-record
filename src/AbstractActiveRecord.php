@@ -83,8 +83,10 @@ abstract class AbstractActiveRecord implements ActiveRecordInterface
      */
     public function deleteAll(array $condition = [], array $params = []): int
     {
+        /** @var array<mixed> $dbCondition */
+        $dbCondition = Typecaster::toDatabaseCondition($condition, $this);
         $command = $this->db()->createCommand();
-        $command->delete($this->tableName(), $condition, $params);
+        $command->delete($this->tableName(), $dbCondition, $params);
 
         return $command->execute();
     }
@@ -529,12 +531,14 @@ abstract class AbstractActiveRecord implements ActiveRecordInterface
 
     public function updateAll(array $propertyValues, array|string $condition = [], array|ExpressionInterface|string|null $from = null, array $params = []): int
     {
+        /** @var array<mixed>|string $dbCondition */
+        $dbCondition = Typecaster::toDatabaseCondition($condition, $this);
         $command = $this->db()->createCommand();
 
         $command->update(
             $this->tableName(),
             Typecaster::toDatabase($propertyValues, $this),
-            $condition,
+            $dbCondition,
             $from,
             $params,
         );
@@ -554,9 +558,12 @@ abstract class AbstractActiveRecord implements ActiveRecordInterface
             $n++;
         }
 
+        /** @var array<mixed>|string $dbCondition */
+        $dbCondition = Typecaster::toDatabaseCondition($condition, $this);
+
         return $this->db()
             ->createCommand()
-            ->update($this->tableName(), $counters, $condition, $from, $params)
+            ->update($this->tableName(), $counters, $dbCondition, $from, $params)
             ->execute();
     }
 

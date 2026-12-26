@@ -8,22 +8,46 @@ use BackedEnum;
 use DateTime;
 use DateTimeImmutable;
 use DateTimeInterface;
+use DateTimeZone;
 use InvalidArgumentException;
 use ReflectionAttribute;
 use ReflectionClass;
 use ReflectionNamedType;
+use ReflectionParameter;
 use ReflectionProperty;
+use ReflectionType;
+use ReflectionUnionType;
 use Yiisoft\ActiveRecord\AbstractActiveRecord;
 use Yiisoft\ActiveRecord\ActiveRecordInterface;
 use Yiisoft\ActiveRecord\Cast;
 use Yiisoft\ActiveRecord\PropertyCasterInterface;
 use Yiisoft\Db\Expression\ExpressionInterface;
+use Yiisoft\Db\Query\QueryInterface;
+use Yiisoft\Db\QueryBuilder\Condition\AbstractBetween;
+use Yiisoft\Db\QueryBuilder\Condition\AbstractCompare;
+use Yiisoft\Db\QueryBuilder\Condition\AbstractIn;
+use Yiisoft\Db\QueryBuilder\Condition\AndX;
+use Yiisoft\Db\QueryBuilder\Condition\Not;
+use Yiisoft\Db\QueryBuilder\Condition\OrX;
 
 use function array_intersect_key;
+use function array_key_exists;
+use function array_map;
 use function array_reverse;
+use function count;
 use function is_a;
+use function is_array;
+use function is_bool;
+use function is_float;
+use function is_int;
+use function is_string;
 use function is_subclass_of;
 use function sprintf;
+use function str_ends_with;
+use function str_starts_with;
+use function strrpos;
+use function strtoupper;
+use function substr;
 
 /**
  * @internal
@@ -41,16 +65,34 @@ final class Typecaster
      */
     public static function cast(array $values, ActiveRecordInterface $model): array
     {
+        return self::castProperties(self::castColumns($values, $model), $model);
+    }
+
+    /**
+     * @param array<string, mixed> $values
+     * @return array<string, mixed>
+     */
+    public static function castColumns(array $values, ActiveRecordInterface $model): array
+    {
         $columns = $model->tableSchema()->getColumns();
 
         foreach (array_intersect_key($values, $columns) as $name => $value) {
             $values[$name] = $columns[$name]->phpTypecast($value);
         }
 
+        return $values;
+    }
+
+    /**
+     * @param array<string, mixed> $values
+     * @return array<string, mixed>
+     */
+    public static function castProperties(array $values, ActiveRecordInterface $model): array
+    {
         $casters = self::getCasters($model::class);
 
         foreach (array_intersect_key($casters, $values) as $name => $caster) {
-            $values[$name] = $caster->toPhp($values[$name]);
+            $values[$name] = self::invokeToPhp($caster, $values[$name]);
         }
 
         return $values;
@@ -64,7 +106,7 @@ final class Typecaster
             return $value;
         }
 
-        return $caster->toPhp($value);
+        return self::invokeToPhp($caster, $value);
     }
 
     /**
@@ -84,7 +126,7 @@ final class Typecaster
 
             $values[$name] = $caster instanceof DateTimeCaster
                 ? $caster->toDatabaseForColumn($value, $model->column($name), false)
-                : $caster->toDatabase($value);
+                : self::invokeToDatabase($caster, $value);
         }
 
         return $values;
@@ -116,7 +158,7 @@ final class Typecaster
         }
 
         if ($caster !== null) {
-            $value = $caster->toDatabase($value);
+            $value = self::invokeToDatabase($caster, $value);
         }
 
         if ($value instanceof BackedEnum) {
@@ -130,9 +172,202 @@ final class Typecaster
         return $value;
     }
 
+    /**
+     * @template TCondition of array<mixed>|ExpressionInterface|string|null
+     * @param TCondition $condition
+     * @return array<mixed>|ExpressionInterface|string|null
+     */
+    public static function toDatabaseCondition(
+        array|ExpressionInterface|string|null $condition,
+        ActiveRecordInterface $model,
+    ): array|ExpressionInterface|string|null {
+        if ($condition === null || is_string($condition)) {
+            return $condition;
+        }
+
+        if (is_array($condition)) {
+            return self::convertArrayCondition($condition, $model);
+        }
+
+        return self::convertExpressionCondition($condition, $model);
+    }
+
     public static function reset(): void
     {
         self::$casters = [];
+    }
+
+    private static function invokeToPhp(PropertyCasterInterface $caster, mixed $value): mixed
+    {
+        if ($caster instanceof BackedEnumCaster || $caster instanceof DateTimeCaster) {
+            return $caster->toPhp($value);
+        }
+
+        return (clone $caster)->toPhp($value);
+    }
+
+    private static function invokeToDatabase(PropertyCasterInterface $caster, mixed $value): mixed
+    {
+        if ($caster instanceof BackedEnumCaster || $caster instanceof DateTimeCaster) {
+            return $caster->toDatabase($value);
+        }
+
+        return (clone $caster)->toDatabase($value);
+    }
+
+    /**
+     * @param array<mixed> $condition
+     * @return array<mixed>
+     */
+    private static function convertArrayCondition(array $condition, ActiveRecordInterface $model): array
+    {
+        if ($condition === []) {
+            return [];
+        }
+
+        if (isset($condition[0])) {
+            return self::convertOperatorCondition($condition, $model);
+        }
+
+        foreach ($condition as $column => $value) {
+            if (!is_string($column)) {
+                continue;
+            }
+
+            $property = self::extractPropertyName($column);
+
+            if (is_array($value)) {
+                $condition[$column] = array_map(
+                    static fn(mixed $item): mixed => self::toDatabaseKeyValue($item, $property, $model),
+                    $value,
+                );
+            } elseif (!$value instanceof QueryInterface) {
+                $condition[$column] = self::toDatabaseKeyValue($value, $property, $model);
+            }
+        }
+
+        return $condition;
+    }
+
+    /**
+     * @param array<mixed> $condition
+     * @return array<mixed>
+     */
+    private static function convertOperatorCondition(array $condition, ActiveRecordInterface $model): array
+    {
+        if (!is_string($condition[0])) {
+            return $condition;
+        }
+
+        $operator = strtoupper($condition[0]);
+
+        if ($operator === 'AND' || $operator === 'OR' || $operator === 'NOT') {
+            $count = count($condition);
+            for ($i = 1; $i < $count; $i++) {
+                if (is_array($condition[$i]) || $condition[$i] instanceof ExpressionInterface) {
+                    $condition[$i] = self::toDatabaseCondition($condition[$i], $model);
+                }
+            }
+
+            return $condition;
+        }
+
+        if (!isset($condition[1]) || !is_string($condition[1])) {
+            return $condition;
+        }
+
+        $property = self::extractPropertyName($condition[1]);
+
+        if (
+            ($operator === '=' || $operator === '!=' || $operator === '<>' || $operator === '>' || $operator === '>=' || $operator === '<' || $operator === '<=')
+            && array_key_exists(2, $condition)
+        ) {
+            $condition[2] = self::toDatabaseKeyValue($condition[2], $property, $model);
+            return $condition;
+        }
+
+        if (($operator === 'BETWEEN' || $operator === 'NOT BETWEEN') && array_key_exists(2, $condition) && array_key_exists(3, $condition)) {
+            $condition[2] = self::toDatabaseKeyValue($condition[2], $property, $model);
+            $condition[3] = self::toDatabaseKeyValue($condition[3], $property, $model);
+            return $condition;
+        }
+
+        if (($operator === 'IN' || $operator === 'NOT IN') && isset($condition[2]) && is_array($condition[2])) {
+            $condition[2] = array_map(
+                static fn(mixed $item): mixed => self::toDatabaseKeyValue($item, $property, $model),
+                $condition[2],
+            );
+        }
+
+        return $condition;
+    }
+
+    private static function convertExpressionCondition(
+        ExpressionInterface $condition,
+        ActiveRecordInterface $model,
+    ): ExpressionInterface {
+        if ($condition instanceof AbstractCompare && is_string($condition->column)) {
+            $class = $condition::class;
+            return new $class(
+                $condition->column,
+                self::toDatabaseKeyValue($condition->value, self::extractPropertyName($condition->column), $model),
+            );
+        }
+
+        if ($condition instanceof AbstractBetween && is_string($condition->column)) {
+            $class = $condition::class;
+            $property = self::extractPropertyName($condition->column);
+            return new $class(
+                $condition->column,
+                self::toDatabaseKeyValue($condition->intervalStart, $property, $model),
+                self::toDatabaseKeyValue($condition->intervalEnd, $property, $model),
+            );
+        }
+
+        if ($condition instanceof AbstractIn && is_string($condition->column) && is_array($condition->values)) {
+            $class = $condition::class;
+            $property = self::extractPropertyName($condition->column);
+            return new $class(
+                $condition->column,
+                array_map(
+                    static fn(mixed $item): mixed => self::toDatabaseKeyValue($item, $property, $model),
+                    $condition->values,
+                ),
+            );
+        }
+
+        if ($condition instanceof AndX || $condition instanceof OrX) {
+            $expressions = [];
+            foreach ($condition->expressions as $expr) {
+                /** @var array<mixed>|bool|ExpressionInterface|float|int|string $converted */
+                $converted = is_bool($expr) || is_int($expr) || is_float($expr)
+                    ? $expr
+                    : self::toDatabaseCondition($expr, $model);
+                $expressions[] = $converted;
+            }
+            $class = $condition::class;
+            return new $class(...$expressions);
+        }
+
+        if ($condition instanceof Not) {
+            return new Not(self::toDatabaseCondition($condition->condition, $model));
+        }
+
+        return $condition;
+    }
+
+    private static function extractPropertyName(string $column): string
+    {
+        $dotPos = strrpos($column, '.');
+        if ($dotPos !== false) {
+            $column = substr($column, $dotPos + 1);
+        }
+
+        if (str_starts_with($column, '[[') && str_ends_with($column, ']]')) {
+            return substr($column, 2, -2);
+        }
+
+        return $column;
     }
 
     /**
@@ -327,6 +562,57 @@ final class Typecaster
 
         $reflection = new ReflectionClass($typeName);
 
-        return $reflection->isInstantiable();
+        if (!$reflection->isInstantiable()) {
+            return false;
+        }
+
+        $constructor = $reflection->getConstructor();
+
+        if (
+            $constructor === null
+            || $constructor->getDeclaringClass()->getName() === DateTimeImmutable::class
+            || $constructor->getDeclaringClass()->getName() === DateTime::class
+        ) {
+            return true;
+        }
+
+        if ($constructor->getNumberOfRequiredParameters() > 2) {
+            return false;
+        }
+
+        $parameters = $constructor->getParameters();
+
+        return (!isset($parameters[0]) || self::parameterAcceptsType($parameters[0], 'string'))
+            && (!isset($parameters[1]) || self::parameterAcceptsType($parameters[1], DateTimeZone::class));
+    }
+
+    private static function parameterAcceptsType(ReflectionParameter $parameter, string $expectedType): bool
+    {
+        return self::reflectionTypeAccepts($parameter->getType(), $expectedType);
+    }
+
+    private static function reflectionTypeAccepts(?ReflectionType $type, string $expectedType): bool
+    {
+        if ($type === null) {
+            return true;
+        }
+
+        if ($type instanceof ReflectionNamedType) {
+            $name = $type->getName();
+
+            return $name === 'mixed'
+                || $name === $expectedType
+                || (!$type->isBuiltin() && is_a($expectedType, $name, true));
+        }
+
+        if ($type instanceof ReflectionUnionType) {
+            foreach ($type->getTypes() as $memberType) {
+                if (self::reflectionTypeAccepts($memberType, $expectedType)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 }

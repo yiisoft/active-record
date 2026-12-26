@@ -140,9 +140,10 @@ class ActiveRecord extends AbstractActiveRecord
         }
 
         $values = $this->newPropertyValues($properties);
+        $dbValues = Typecaster::toDatabase($values, $this);
         $primaryKeys = $this->db()->createCommand()->insertReturningPks(
             $this->tableName(),
-            Typecaster::toDatabase($values, $this),
+            $dbValues,
         );
 
         $this->populateRawValues($primaryKeys, $values);
@@ -180,10 +181,11 @@ class ActiveRecord extends AbstractActiveRecord
             $dbUpdateProperties = Typecaster::toDatabase($updateProperties, $this);
         }
 
+        $dbInsertValues = Typecaster::toDatabase($insertValues, $this);
         $returnedValues = $this->db()->createCommand()
             ->upsertReturning(
                 $this->tableName(),
-                Typecaster::toDatabase($insertValues, $this),
+                $dbInsertValues,
                 $dbUpdateProperties,
                 $returnProperties,
             );
@@ -202,7 +204,10 @@ class ActiveRecord extends AbstractActiveRecord
      */
     private function populateRawValues(array $rawValues, array $oldValues = []): void
     {
-        $values = Typecaster::cast($rawValues, $this);
+        $columnValues = Typecaster::castColumns($rawValues, $this);
+        $this->assignOldValues(array_merge($oldValues, $columnValues));
+
+        $values = Typecaster::castProperties($columnValues, $this);
 
         foreach ($values as $name => $value) {
             $this->set($name, $value);

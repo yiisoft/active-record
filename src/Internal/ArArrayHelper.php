@@ -6,18 +6,26 @@ namespace Yiisoft\ActiveRecord\Internal;
 
 use BackedEnum;
 use Closure;
+use DateTimeInterface;
 use RuntimeException;
+use Stringable;
 use Traversable;
+use UnitEnum;
 use Yiisoft\ActiveRecord\ActiveRecordInterface;
 use Yiisoft\Db\Query\QueryInterface;
 
 use function array_combine;
 use function array_key_exists;
+use function array_keys;
 use function array_map;
 use function get_object_vars;
 use function is_array;
+use function is_int;
+use function is_object;
+use function is_string;
 use function iterator_to_array;
 use function property_exists;
+use function serialize;
 use function strrpos;
 use function substr;
 
@@ -47,10 +55,10 @@ final class ArArrayHelper
      * // the result is: ['123', '345']
      * ```
      *
-     * @param array<ActiveRecordInterface|array<string, mixed>> $array Array to extract values from.
+     * @param ActiveRecordInterface[]|array<string, mixed>[] $array Array to extract values from.
      * @param string $name The column name.
      *
-     * @return mixed[] The list of column values.
+     * @return array<mixed> The list of column values.
      */
     public static function getColumn(array $array, string $name): array
     {
@@ -86,7 +94,7 @@ final class ArArrayHelper
      * $street = ArArrayHelper::getValue($users, 'address.street');
      * ```
      *
-     * @param ActiveRecordInterface|mixed[] $array Array or an {@see ActiveRecordInterface} instance to extract value from.
+     * @param ActiveRecordInterface|array<string, mixed> $array Array or an {@see ActiveRecordInterface} instance to extract value from.
      * @param string $key Key name of the array element or a property or relation name
      * of the {@see ActiveRecordInterface} instance.
      * @param mixed|null $default The default value to be returned if the specified `$key` doesn't exist.
@@ -131,17 +139,6 @@ final class ArArrayHelper
      *
      * The input array should be multidimensional or an array of {@see ActiveRecordInterface} instances.
      *
-     * For example,
-     *
-     * ```php
-     * $rows = [
-     *     ['id' => '123', 'data' => 'abc'],
-     *     ['id' => '345', 'data' => 'def'],
-     * ];
-     * $result = ArArrayHelper::populate($rows, 'id');
-     * // the result is: ['123' => ['id' => '123', 'data' => 'abc'], '345' => ['id' => '345', 'data' => 'def']]
-     * ```
-     *
      * @template TRow of Row
      * @param array<TRow> $rows Array to populate.
      * @param IndexBy|null $indexBy The column name or anonymous function that specifies the index by which to
@@ -149,27 +146,62 @@ final class ArArrayHelper
      *
      * @return ($rows is non-empty-array<TRow> ? non-empty-array<TRow> : array<TRow>)
      */
-    public static function index(array $rows, Closure|string|null $indexBy = null): array
-    {
-        if ($indexBy === null) {
+    public static function index(
+        array $rows,
+        Closure|string|null $indexBy = null,
+        ?ActiveRecordInterface $model = null,
+    ): array {
+        if ($indexBy === null || $rows === []) {
             return $rows;
-        }
-
-        if ($indexBy instanceof Closure) {
-            return array_combine(array_map($indexBy, $rows), $rows);
         }
 
         $result = [];
 
+        if ($indexBy instanceof Closure) {
+            foreach ($rows as $row) {
+                $result[self::normalizeIndexKey($indexBy($row))] = $row;
+            }
+
+            return $result;
+        }
+
         foreach ($rows as $row) {
-            $value = self::getValueByPath($row, $indexBy);
-            $key = $value instanceof BackedEnum
-                ? (string) $value->value
-                : (string) $value; // @phpstan-ignore cast.string
-            $result[$key] = $row;
+            $value = self::resolvePathKeyValue($row, $indexBy, $model);
+            $result[(string) self::normalizeIndexKey($value)] = $row;
         }
 
         return $result;
+    }
+
+    public static function normalizeIndexKey(mixed $value): int|string
+    {
+        if (is_int($value) || is_string($value)) {
+            return $value;
+        }
+
+        if ($value instanceof BackedEnum) {
+            return $value->value;
+        }
+
+        if ($value instanceof UnitEnum) {
+            return $value->name;
+        }
+
+        if ($value instanceof DateTimeInterface) {
+            return $value->format('u') === '000000'
+                ? $value->format(DateTimeInterface::ATOM)
+                : $value->format('Y-m-d\TH:i:s.uP');
+        }
+
+        if ($value instanceof Stringable) {
+            return (string) $value;
+        }
+
+        if (is_object($value) || is_array($value)) {
+            return serialize($value);
+        }
+
+        return (string) $value;
     }
 
     /**
@@ -196,7 +228,6 @@ final class ArArrayHelper
             return iterator_to_array($object);
         }
 
-        /** @var array<string, mixed> */
         return get_object_vars($object);
     }
 
@@ -222,6 +253,32 @@ final class ArArrayHelper
         $keys = array_map(self::clearPropertyName(...), array_keys($data));
 
         return array_combine($keys, $data);
+    }
+
+    /**
+     * @param ActiveRecordInterface|array<string, mixed> $row
+     */
+    private static function resolvePathKeyValue(
+        ActiveRecordInterface|array $row,
+        string $path,
+        ?ActiveRecordInterface $model,
+    ): mixed {
+        $value = self::getValueByPath($row, $path);
+
+        if (($pos = strrpos($path, '.')) === false) {
+            $owner = $row instanceof ActiveRecordInterface ? $row : $model;
+
+            return $owner === null ? $value : Typecaster::toDatabaseKeyValue($value, $path, $owner);
+        }
+
+        $parent = self::getValueByPath($row, substr($path, 0, $pos));
+        $leaf = substr($path, $pos + 1);
+
+        if ($parent instanceof ActiveRecordInterface) {
+            return Typecaster::toDatabaseKeyValue($value, $leaf, $parent);
+        }
+
+        return $value;
     }
 
     private static function clearPropertyName(string $propertyName): string

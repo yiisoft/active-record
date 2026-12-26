@@ -4,10 +4,7 @@ declare(strict_types=1);
 
 namespace Yiisoft\ActiveRecord\Internal;
 
-use BackedEnum;
 use Closure;
-use DateTimeInterface;
-use Stringable;
 use Yiisoft\ActiveRecord\ActiveQuery;
 use Yiisoft\ActiveRecord\ActiveQueryInterface;
 use Yiisoft\ActiveRecord\ActiveRecordInterface;
@@ -114,7 +111,7 @@ final class RelationPopulator
         $query->indexBy($indexBy);
 
         if ($indexBy !== null && $query->isMultiple()) {
-            $buckets = self::indexBuckets($buckets, $indexBy);
+            $buckets = self::indexBuckets($buckets, $indexBy, $query->getModel());
         }
 
         if ($viaQuery !== null) {
@@ -160,7 +157,7 @@ final class RelationPopulator
         [$buckets] = self::buildBuckets($link, $primaryModels, null, $relation->getModel());
 
         if ($indexBy !== null && $relation->isMultiple()) {
-            $buckets = self::indexBuckets($buckets, $indexBy);
+            $buckets = self::indexBuckets($buckets, $indexBy, $relation->getModel());
         }
 
         self::populateRelationFromBuckets($relation, $models, $buckets, $name, $link, $query->getModel());
@@ -286,10 +283,13 @@ final class RelationPopulator
      *
      * @return array<non-empty-array<ActiveQueryResult>>
      */
-    private static function indexBuckets(array $buckets, Closure|string $indexBy): array
-    {
+    private static function indexBuckets(
+        array $buckets,
+        Closure|string $indexBy,
+        ?ActiveRecordInterface $model = null,
+    ): array {
         return array_map(
-            static fn(array $models) => ArArrayHelper::index($models, $indexBy),
+            static fn(array $models) => ArArrayHelper::index($models, $indexBy, $model),
             $buckets,
         );
     }
@@ -347,15 +347,6 @@ final class RelationPopulator
 
     private static function stringifyScalarKey(mixed $value): string
     {
-        if ($value instanceof BackedEnum) {
-            return (string) $value->value;
-        }
-
-        if ($value instanceof DateTimeInterface) {
-            return $value->format('U.u');
-        }
-
-        /** @var float|int|string|Stringable $value */
-        return (string) $value;
+        return (string) ArArrayHelper::normalizeIndexKey($value);
     }
 }
