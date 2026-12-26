@@ -2,6 +2,8 @@
 
 ## 1.2.1 under development
 
+- New #541, #605: Support automatic property typecasting for `BackedEnum` and `DateTimeInterface`, and custom property
+  casting via `#[Cast]` and `PropertyCasterInterface` (@KalimeroMK)
 - Enh #602: Remove redundant `ActiveQueryInterface` checks in `JoinsWithBuilder` (@vjik)
 
 ## 1.2.0 December 26, 2026
