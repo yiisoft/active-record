@@ -34,7 +34,7 @@ jobs:
         os:
           - ubuntu-latest
         php:
-          - 8.5
+          - 8.6
 
     services:
       postgres:
@@ -64,14 +64,14 @@ jobs:
       - name: Remove unused dependencies of DB drivers
         run: composer remove --dev yiisoft/db-sqlite yiisoft/db-mysql yiisoft/db-mssql yiisoft/db-oracle
 
-      - name: Install Composer dependencies
-        uses: ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda # 4.0.0
-
       - name: Install required yiisoft/db and yiisoft/db-pgsql
         uses: yiisoft/actions/install-packages@master
         with:
           packages: >-
             ['db', 'db-pgsql']
+
+      - name: Install Composer dependencies
+        uses: ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda # 4.0.0
 
       - name: Run infection.
         run: |
