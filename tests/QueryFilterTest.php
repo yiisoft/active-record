@@ -164,7 +164,7 @@ abstract class QueryFilterTest extends TestCase
         $multiSoftDeleteModel = new #[SoftDelete(100, 'var1', 'var2', 'non_existent')] class extends ActiveRecord {
             use EventsTrait;
 
-            public ?int $id = null;
+            public int $id;
             public ?int $var1 = null;
             public ?int $var2 = null;
             public ?int $var3 = null;
@@ -202,7 +202,7 @@ abstract class QueryFilterTest extends TestCase
         $multiPropFilterModel = new #[QueryFilter('bothHundred', 100, 'var1', 'var2')] class extends ActiveRecord {
             use EventsTrait;
 
-            public ?int $id = null;
+            public int $id;
             public ?int $var1 = null;
             public ?int $var2 = null;
             public ?int $var3 = null;
