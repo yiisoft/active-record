@@ -5,7 +5,5 @@
     <baseline>
         <ignored-regex>#\[BC\] SKIPPED: Roave\\BetterReflection\\Reflection\\ReflectionClass "Psr\\EventDispatcher\\StoppableEventInterface"#</ignored-regex>
         <ignored-regex>#\[BC\] SKIPPED: Roave\\BetterReflection\\Reflection\\ReflectionClass "Yiisoft\\Arrays\\ArrayableTrait"#</ignored-regex>
-        <ignored-regex>#^\[BC\] CHANGED: The parameter \$linkModel of Yiisoft\\ActiveRecord\\ActiveRecordInterface\#link\(\) changed from self to self\|array$#</ignored-regex>
-        <ignored-regex>#^\[BC\] CHANGED: The parameter \$linkModel of Yiisoft\\ActiveRecord\\AbstractActiveRecord\#link\(\) changed from Yiisoft\\ActiveRecord\\ActiveRecordInterface to Yiisoft\\ActiveRecord\\ActiveRecordInterface\|array$#</ignored-regex>
     </baseline>
 </roave-bc-check>
