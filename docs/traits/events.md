@@ -52,6 +52,7 @@ The following event handlers are provided:
 | [SetDateTimeOnUpdate](../../src/Event/Handler/SetDateTimeOnUpdate.php)         | BeforeUpdate, BeforeUpsert     | Sets date and time for the properties before updating (by default `updated_at`)                              |
 | [SetValueOnUpdate](../../src/Event/Handler/SetValueOnUpdate.php)               | BeforeUpdate, BeforeUpsert     | Sets value for the properties before updating                                                                |
 | [SoftDelete](../../src/Event/Handler/SoftDelete.php)                           | AfterCreateQuery, BeforeDelete | Implements soft deletion                                                                                     |
+| [QueryFilter](../../src/Event/Handler/QueryFilter.php)                         | AfterCreateQuery               | Registers a named deferred query filter (such as multi-tenant or status scopes)                              |
 
 ## Creating Event Handlers
 
@@ -116,6 +117,33 @@ $user->insert(); // `created_at` and `updated_at` will be set to the current dat
 $user->update(); // `updated_at` will be set to the current date and time before updating
 $user->delete(); // `deleted_at` will be set to the current date and time and the record will not be deleted from the database
 User::query()->all(); // Only records with `deleted_at` equals to NULL will be returned
+User::query()->withDeleted()->all(); // Includes both active and soft-deleted records
+User::query()->onlyDeleted()->all(); // Only soft-deleted records will be returned
+```
+
+### Named Query Filters (`#[QueryFilter]`)
+
+Named query filters are evaluated lazily when SQL is built, so they automatically respect table aliases (`->alias()`),
+`where()` / `setWhere()`, and `LEFT JOIN ... ON` clauses in `joinWith()`:
+
+```php
+use Yiisoft\ActiveRecord\ActiveQuery;
+use Yiisoft\ActiveRecord\ActiveRecord;
+use Yiisoft\ActiveRecord\Event\Handler\QueryFilter;
+use Yiisoft\ActiveRecord\Trait\EventsTrait;
+
+#[QueryFilter('tenant', [TenantContext::class, 'currentId'], 'tenant_id')]
+final class Order extends ActiveRecord
+{
+    use EventsTrait;
+
+    public int $id;
+    public int $tenant_id;
+}
+
+Order::query()->all(); // Filtered by the current tenant
+Order::query()->withoutFilter('tenant')->all(); // Bypasses the `tenant` filter
+Order::query()->withoutFilters()->all(); // Bypasses all named filters
 ```
 
 Back to [Extending Functionality With Traits](traits.md).

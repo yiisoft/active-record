@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Yiisoft\ActiveRecord\Internal;
 
 use LogicException;
+use Yiisoft\ActiveRecord\ActiveQuery;
 use Yiisoft\ActiveRecord\ActiveQueryInterface;
 use Yiisoft\ActiveRecord\ActiveRecordInterface;
 use Yiisoft\ActiveRecord\JoinWith;
@@ -189,6 +190,7 @@ final class JoinsWithBuilder
 
         [, $parentAlias] = TableNameAndAliasResolver::resolve($parent);
         [$childTable, $childAlias] = TableNameAndAliasResolver::resolve($child);
+        $rawChildAlias = $childAlias;
 
         if (!empty($child->getLink())) {
             if (!str_contains($parentAlias, '{{')) {
@@ -214,6 +216,16 @@ final class JoinsWithBuilder
             $on = $child->getOn();
         }
 
+        $paramsBefore = $child->getParams();
+        if ($child instanceof ActiveQuery) {
+            $filterCondition = $child->buildFilterCondition($rawChildAlias);
+            if ($filterCondition !== null) {
+                $on = empty($on) ? $filterCondition : ['and', $on, $filterCondition];
+            }
+        }
+        $childParams = $child->getParams();
+        $child->params($paramsBefore);
+
         $query->join(
             $joinType,
             empty($child->getFrom()) ? $childTable : $child->getFrom(),
@@ -229,8 +241,8 @@ final class JoinsWithBuilder
             $query->addOrderBy($child->getOrderBy());
         }
 
-        if (!empty($child->getParams())) {
-            $query->addParams($child->getParams());
+        if (!empty($childParams)) {
+            $query->addParams($childParams);
         }
 
         $childJoins = $child->getJoins();
