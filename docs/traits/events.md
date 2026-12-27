@@ -121,6 +121,36 @@ User::query()->withDeleted()->all(); // Includes both active and soft-deleted re
 User::query()->onlyDeleted()->all(); // Only soft-deleted records will be returned
 ```
 
+The condition isn't a part of `where`, so `where()`, `setWhere()` and `orWhere()` keep it:
+
+```php
+User::query()->setWhere(['id' => 1])->one(); // `null` when the record is soft-deleted
+User::query()->andWhere(['id' => 1])->orWhere(['id' => 2])->all(); // `deleted_at IS NULL AND (id = 1 OR id = 2)`
+User::query()->withDeleted()->where(['id' => 1])->one(); // The record, soft-deleted or not
+```
+
+`withDeleted()`, `onlyDeleted()` and the other filter methods are methods of `ActiveQuery`, while `query()` is declared
+to return `ActiveQueryInterface`. For static analysis and autocompletion, narrow the return type in the model:
+
+```php
+use Yiisoft\ActiveRecord\ActiveQuery;
+use Yiisoft\ActiveRecord\ActiveRecordInterface;
+
+#[SoftDelete]
+final class User extends ActiveRecord
+{
+    use EventsTrait {
+        query as private eventsQuery;
+    }
+
+    public static function query(ActiveRecordInterface|string|null $modelClass = null): ActiveQuery
+    {
+        /** @var ActiveQuery */
+        return self::eventsQuery($modelClass);
+    }
+}
+```
+
 ### Named Query Filters (`#[QueryFilter]`)
 
 Named query filters are evaluated lazily when SQL is built, so they automatically respect table aliases (`->alias()`),
@@ -145,5 +175,9 @@ Order::query()->all(); // Filtered by the current tenant
 Order::query()->withoutFilter('tenant')->all(); // Bypasses the `tenant` filter
 Order::query()->withoutFilters()->all(); // Bypasses all named filters
 ```
+
+> [!WARNING]
+> A query filter restricts only what a query selects. `updateAll()`, `deleteAll()` and `updateAllCounters()` take their
+> own condition and don't apply the filters, so pass the tenant condition to them yourself.
 
 Back to [Extending Functionality With Traits](traits.md).
