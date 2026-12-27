@@ -6,8 +6,10 @@ namespace Yiisoft\ActiveRecord;
 
 use Closure;
 use InvalidArgumentException;
+use LogicException;
 use ReflectionException;
 use Throwable;
+use Yiisoft\ActiveRecord\Event\Handler\SoftDelete;
 use Yiisoft\ActiveRecord\Internal\ArArrayHelper;
 use Yiisoft\ActiveRecord\Internal\JoinsWithBuilder;
 use Yiisoft\ActiveRecord\Internal\JunctionRowsFinder;
@@ -25,6 +27,9 @@ use Yiisoft\Db\Query\BatchQueryResultInterface;
 use Yiisoft\Db\Query\DataReaderInterface;
 use Yiisoft\Db\Query\Query;
 use Yiisoft\Db\Query\QueryInterface;
+use Yiisoft\Db\QueryBuilder\Condition\Equals;
+use Yiisoft\Db\QueryBuilder\Condition\NotEquals;
+use Yiisoft\Db\QueryBuilder\Condition\OrX;
 use Yiisoft\Db\QueryBuilder\QueryBuilderInterface;
 use Yiisoft\Definitions\Exception\CircularReferenceException;
 use Yiisoft\Definitions\Exception\NotInstantiableException;
@@ -34,11 +39,13 @@ use function array_combine;
 use function array_flip;
 use function array_intersect_key;
 use function array_map;
+use function array_unique;
 use function array_values;
 use function count;
 use function is_array;
 use function is_int;
 use function is_object;
+use function is_string;
 use function preg_match;
 use function reset;
 use function serialize;
@@ -152,6 +159,30 @@ class ActiveQuery extends Query implements ActiveQueryInterface
     private array|ActiveQueryInterface|null $via = null;
 
     /**
+     * @var array<string, Closure(ActiveQueryInterface, string): (array<mixed>|ExpressionInterface|string|null)>
+     */
+    private array $filters = [];
+
+    /**
+     * @var array<string, true>
+     */
+    private array $disabledFilters = [];
+
+    /**
+     * @var array<string, true>
+     */
+    private array $enabledFilters = [];
+
+    private bool $allFiltersDisabled = false;
+
+    /**
+     * @var list<string>
+     */
+    private array $softDeleteProperties = [];
+
+    private bool $onlyDeleted = false;
+
+    /**
      * @param ModelClass $modelClass
      */
     final public function __construct(
@@ -186,6 +217,203 @@ class ActiveQuery extends Query implements ActiveQueryInterface
     public function isAsArray(): ?bool
     {
         return $this->asArray;
+    }
+
+    /**
+     * Registers or replaces a named deferred query filter and enables it on this query.
+     *
+     * @param Closure(ActiveQueryInterface, string): (array<mixed>|ExpressionInterface|string|null) $filter
+     */
+    public function withFilter(string $name, Closure $filter): static
+    {
+        if ($name === '') {
+            throw new InvalidArgumentException('Filter name cannot be empty.');
+        }
+
+        $this->filters[$name] = $filter;
+        $this->enableFilter($name);
+
+        return $this;
+    }
+
+    /**
+     * Appends a condition callback to an existing named query filter (combining both with `AND`), or registers it if
+     * none exists yet. Does not re-enable a filter that was already disabled on this query.
+     *
+     * @param Closure(ActiveQueryInterface, string): (array<mixed>|ExpressionInterface|string|null) $filter
+     */
+    public function andFilter(string $name, Closure $filter): static
+    {
+        if ($name === '') {
+            throw new InvalidArgumentException('Filter name cannot be empty.');
+        }
+
+        if (!isset($this->filters[$name])) {
+            $this->filters[$name] = $filter;
+            return $this;
+        }
+
+        $previous = $this->filters[$name];
+        $this->filters[$name] = static function (
+            ActiveQueryInterface $query,
+            string $alias,
+        ) use ($previous, $filter): array|ExpressionInterface|string|null {
+            $first = $previous($query, $alias);
+            $second = $filter($query, $alias);
+
+            if ($first === null || $first === '' || $first === []) {
+                return $second;
+            }
+
+            if ($second === null || $second === '' || $second === []) {
+                return $first;
+            }
+
+            return ['and', $first, $second];
+        };
+
+        return $this;
+    }
+
+    /**
+     * Disables one or more named query filters on this query.
+     */
+    public function withoutFilter(string ...$names): static
+    {
+        foreach ($names as $name) {
+            $this->disabledFilters[$name] = true;
+            unset($this->enabledFilters[$name]);
+
+            if ($name === SoftDelete::class) {
+                $this->onlyDeleted = false;
+            }
+        }
+
+        return $this;
+    }
+
+    /**
+     * Disables all named query filters on this query.
+     */
+    public function withoutFilters(): static
+    {
+        $this->allFiltersDisabled = true;
+        $this->disabledFilters = [];
+        $this->enabledFilters = [];
+        $this->onlyDeleted = false;
+
+        return $this;
+    }
+
+    /**
+     * Returns whether a named query filter is registered and active on this query.
+     */
+    public function hasFilter(string $name): bool
+    {
+        return isset($this->filters[$name]) && $this->isFilterEnabled($name);
+    }
+
+    /**
+     * Returns all currently active named query filters on this query.
+     *
+     * @return array<string, Closure(ActiveQueryInterface, string): (array<mixed>|ExpressionInterface|string|null)>
+     */
+    public function getFilters(): array
+    {
+        $active = [];
+
+        foreach ($this->filters as $name => $filter) {
+            if ($this->isFilterEnabled($name)) {
+                $active[$name] = $filter;
+            }
+        }
+
+        return $active;
+    }
+
+    /**
+     * Includes soft-deleted records in the query results by disabling the {@see SoftDelete} filter.
+     */
+    public function withDeleted(): static
+    {
+        return $this->withoutFilter(SoftDelete::class);
+    }
+
+    /**
+     * Restricts query results to soft-deleted records only.
+     *
+     * @throws LogicException If the model has no soft-delete properties configured on this query.
+     */
+    public function onlyDeleted(): static
+    {
+        if ($this->softDeleteProperties === []) {
+            throw new LogicException($this->model::class . ' has no soft-delete properties configured.');
+        }
+
+        $this->onlyDeleted = true;
+        $this->enableFilter(SoftDelete::class);
+
+        return $this;
+    }
+
+    /**
+     * Restores the default {@see SoftDelete} filter to exclude soft-deleted records after {@see withDeleted()} or
+     * {@see onlyDeleted()}.
+     *
+     * @throws LogicException If the model has no soft-delete properties configured on this query.
+     */
+    public function withoutDeleted(): static
+    {
+        if ($this->softDeleteProperties === []) {
+            throw new LogicException($this->model::class . ' has no soft-delete properties configured.');
+        }
+
+        $this->onlyDeleted = false;
+        $this->enableFilter(SoftDelete::class);
+
+        return $this;
+    }
+
+    /**
+     * @internal
+     * @param list<string> $propertyNames
+     */
+    public function registerSoftDeleteProperties(array $propertyNames): void
+    {
+        $this->softDeleteProperties = array_values(
+            array_unique([...$this->softDeleteProperties, ...$propertyNames]),
+        );
+
+        $this->filters[SoftDelete::class] ??= static fn(
+            ActiveQueryInterface $query,
+            string $alias,
+        ): array|ExpressionInterface|null => $query instanceof self ? $query->buildSoftDeleteCondition($alias) : null;
+    }
+
+    /**
+     * @internal
+     * @return array<mixed>|ExpressionInterface|string|null
+     */
+    public function buildFilterCondition(string $alias): array|ExpressionInterface|string|null
+    {
+        $conditions = [];
+
+        foreach ($this->filters as $name => $filter) {
+            if (!$this->isFilterEnabled($name)) {
+                continue;
+            }
+
+            $condition = $filter($this, $alias);
+            if ($condition !== null && $condition !== '' && $condition !== []) {
+                $conditions[] = $condition;
+            }
+        }
+
+        return match (count($conditions)) {
+            0 => null,
+            1 => $conditions[0],
+            default => ['and', ...$conditions],
+        };
     }
 
     public function with(array|string ...$with): static
@@ -258,6 +486,13 @@ class ActiveQuery extends Query implements ActiveQueryInterface
             $this->select(["$alias.*"]);
         }
 
+        $paramsBefore = $this->params;
+        $filterCondition = $this->hasActiveFilters()
+            ? $this->buildFilterCondition($this->resolvePrimaryAlias())
+            : null;
+        $filterParams = $this->params;
+        $this->params = $paramsBefore;
+
         if ($this->primaryModel === null) {
             $query = $this->createInstance();
         } else {
@@ -302,6 +537,17 @@ class ActiveQuery extends Query implements ActiveQueryInterface
 
         if (!empty($this->on)) {
             $query->andWhere($this->on);
+        }
+
+        if ($filterCondition !== null) {
+            $existingWhere = $query->getWhere();
+            $query->setWhere(
+                $existingWhere === null ? $filterCondition : ['and', $filterCondition, $existingWhere],
+            );
+        }
+
+        if ($filterParams !== $paramsBefore) {
+            $query->addParams($filterParams);
         }
 
         return $query;
@@ -907,5 +1153,79 @@ class ActiveQuery extends Query implements ActiveQueryInterface
                 $relatedModel[$this->inverseOf] = $primaryModel;
             }
         }
+    }
+
+    private function enableFilter(string $name): void
+    {
+        unset($this->disabledFilters[$name]);
+
+        if ($this->allFiltersDisabled) {
+            $this->enabledFilters[$name] = true;
+        }
+    }
+
+    private function isFilterEnabled(string $name): bool
+    {
+        return $this->allFiltersDisabled
+            ? isset($this->enabledFilters[$name])
+            : !isset($this->disabledFilters[$name]);
+    }
+
+    private function hasActiveFilters(): bool
+    {
+        foreach ($this->filters as $name => $_filter) {
+            if ($this->isFilterEnabled($name)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @return array<mixed>|ExpressionInterface
+     */
+    private function buildSoftDeleteCondition(string $alias): array|ExpressionInterface
+    {
+        if ($this->onlyDeleted) {
+            $conditions = array_map(
+                static fn(string $property): NotEquals => new NotEquals("$alias.$property", null),
+                $this->softDeleteProperties,
+            );
+
+            return count($conditions) === 1 ? $conditions[0] : new OrX(...$conditions);
+        }
+
+        $conditions = array_map(
+            static fn(string $property): Equals => new Equals("$alias.$property", null),
+            $this->softDeleteProperties,
+        );
+
+        return count($conditions) === 1 ? $conditions[0] : ['and', ...$conditions];
+    }
+
+    private function resolvePrimaryAlias(): string
+    {
+        if (count($this->from) > 1) {
+            $primaryTable = $this->getPrimaryTableName();
+
+            foreach ($this->from as $key => $table) {
+                if ($table === $primaryTable) {
+                    return is_string($key) ? $key : $primaryTable;
+                }
+
+                if (
+                    is_string($table)
+                    && preg_match('/^(.*?)(?:\s+AS\s+|\s+)({{%?\w+}}|\w+)$/i', $table, $matches) === 1
+                    && $matches[1] === $primaryTable
+                ) {
+                    return is_string($key) ? $key : $matches[2];
+                }
+            }
+        }
+
+        [, $alias] = TableNameAndAliasResolver::resolve($this);
+
+        return $alias;
     }
 }

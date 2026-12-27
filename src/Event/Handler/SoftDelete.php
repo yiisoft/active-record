@@ -6,6 +6,7 @@ namespace Yiisoft\ActiveRecord\Event\Handler;
 
 use Attribute;
 use DateTimeImmutable;
+use Yiisoft\ActiveRecord\ActiveQuery;
 use Yiisoft\ActiveRecord\Event\AfterCreateQuery;
 use Yiisoft\ActiveRecord\Event\BeforeDelete;
 use Yiisoft\Db\QueryBuilder\Condition\Equals;
@@ -46,12 +47,26 @@ final class SoftDelete extends AttributeHandlerProvider
     private function afterCreateQuery(AfterCreateQuery $event): void
     {
         $model = $event->model;
-        $tableName = $model->tableName();
+        $properties = [];
 
         foreach ($this->getPropertyNames() as $propertyName) {
             if ($model->hasProperty($propertyName)) {
-                $event->query->andWhere(new Equals("$tableName.$propertyName", null));
+                $properties[] = $propertyName;
             }
+        }
+
+        if ($properties === []) {
+            return;
+        }
+
+        if ($event->query instanceof ActiveQuery) {
+            $event->query->registerSoftDeleteProperties($properties);
+            return;
+        }
+
+        $tableName = $model->tableName();
+        foreach ($properties as $propertyName) {
+            $event->query->andWhere(new Equals("$tableName.$propertyName", null));
         }
     }
 

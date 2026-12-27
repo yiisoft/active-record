@@ -2161,7 +2161,9 @@ abstract class ActiveRecordTest extends TestCase
         $order->set('deleted_at', $deletedAt);
         $order->delete();
 
-        $softDeletedOrder = OrderWithSoftDelete::query()->setWhere(['id' => 1])->one();
+        $this->assertNull(OrderWithSoftDelete::query()->setWhere(['id' => 1])->one());
+
+        $softDeletedOrder = OrderWithSoftDelete::query()->withDeleted()->where(['id' => 1])->one();
         $this->assertSame($deletedAt->getTimestamp(), $softDeletedOrder->get('deleted_at'));
     }
 
