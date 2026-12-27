@@ -2,7 +2,10 @@
 
 ## 1.2.1 under development
 
+- New #606, #607: Add named deferred query filters (`ActiveQuery::withFilter()`, `andFilter()`, `withoutFilter()`,
+  `withoutFilters()`, `withDeleted()`, `onlyDeleted()`, `withoutDeleted()`, and `#[QueryFilter]`) (@KalimeroMK)
 - Enh #602: Remove redundant `ActiveQueryInterface` checks in `JoinsWithBuilder` (@vjik)
+- Bug #606, #607: Fix `#[SoftDelete]` breaking `Query::where()`, table aliases, and `LEFT JOIN` in `joinWith()` (@KalimeroMK)
 
 ## 1.2.0 December 26, 2026
 
