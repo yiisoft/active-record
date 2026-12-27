@@ -411,7 +411,7 @@ interface ActiveRecordInterface
     public function isRelationPopulated(string $name): bool;
 
     /**
-     * Establishes the relationship between two records.
+     * Establishes the relationship between the current record and one or more other records.
      *
      * The relationship is established by setting the foreign key value(s) in one record to be the corresponding primary
      * key value(s) in the other record.
@@ -423,13 +423,26 @@ interface ActiveRecordInterface
      *
      * This method requires that the primary key value isn't `null`.
      *
+     * Several records are linked one after another, in the order given, as if this method was called for each of
+     * them:
+     *
+     * ```php
+     * $post->link('categories', [$category1, $category2]);
+     * ```
+     *
+     * If linking one of them fails, the records linked before it stay linked. Wrap the call in a transaction to link
+     * all of them or none.
+     *
      * @param string $relationName The relation name, for example, `orders` (case-sensitive).
-     * @param self $linkModel The record to be linked with the current one.
+     * @param self|self[] $linkModel The record or records to be linked with the current one.
      * @param array<string, mixed> $extraColumns More column values to be saved into the junction table. This parameter is only
      * meaningful for a relationship involving a junction table (that's a relation set with
-     * {@see ActiveQueryInterface::via()}).
+     * {@see ActiveQueryInterface::via()}). The same values are saved for every record linked.
+     *
+     * @throws InvalidArgumentException If more than one record is given for a relation that holds a single record, or
+     * if the array holds anything other than records.
      */
-    public function link(string $relationName, self $linkModel, array $extraColumns = []): void;
+    public function link(string $relationName, self|array $linkModel, array $extraColumns = []): void;
 
     /**
      * Populates the named relation with the related records.
