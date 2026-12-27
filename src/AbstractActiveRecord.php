@@ -613,10 +613,7 @@ abstract class AbstractActiveRecord implements ActiveRecordInterface
 
             if ($viaModel !== null) {
                 if ($delete) {
-                    if (!$this->deleteJunctionRecords($viaModel, $columns)) {
-                        // The junction model kept its records, so the models are still linked.
-                        return;
-                    }
+                    $viaModel->deleteAll($columns);
                 } else {
                     $viaModel->updateAll($nulls, $columns);
                 }
@@ -1009,41 +1006,6 @@ abstract class AbstractActiveRecord implements ActiveRecordInterface
         }
 
         unset($this->relationsDependencies[$propertyName]);
-    }
-
-    /**
-     * Deletes the records of the junction model that match the condition.
-     *
-     * Each record is deleted with {@see ActiveRecordInterface::delete()}, as {@see link()} creates it with
-     * {@see ActiveRecordInterface::insert()}, so what the junction model does on deletion, such as dispatching events,
-     * applies. The records are found with the query of the junction model, so the conditions that query has by
-     * default apply too. A junction model without a primary key cannot be deleted record by record, its rows are
-     * deleted with {@see ActiveRecordInterface::deleteAll()}, which applies neither.
-     *
-     * @param mixed[] $condition
-     *
-     * @return bool Whether the records are gone: `false` if the junction model still finds one of them, for example
-     * because an event listener prevented its deletion.
-     */
-    private function deleteJunctionRecords(ActiveRecordInterface $viaModel, array $condition): bool
-    {
-        if ($viaModel->primaryKey() === []) {
-            $viaModel->deleteAll($condition);
-            return true;
-        }
-
-        /** @var ActiveRecordInterface[] $records */
-        $records = $viaModel->createQuery()->andWhere($condition)->asArray(false)->all();
-        $allDeleted = true;
-
-        foreach ($records as $record) {
-            if ($record->delete() === 0) {
-                $allDeleted = false;
-            }
-        }
-
-        // A record that reported no deleted row was either kept by the junction model or was already gone.
-        return $allDeleted || !$viaModel->createQuery()->andWhere($condition)->exists();
     }
 
     /**

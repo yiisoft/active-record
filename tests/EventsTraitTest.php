@@ -5,13 +5,14 @@ declare(strict_types=1);
 namespace Yiisoft\ActiveRecord\Tests;
 
 use DateTimeImmutable;
-use Yiisoft\ActiveRecord\Event\AfterDelete;
+use Yiisoft\ActiveRecord\Event\AfterDeleteAll;
 use Yiisoft\ActiveRecord\Event\AfterInsert;
 use Yiisoft\ActiveRecord\Event\AfterSave;
 use Yiisoft\ActiveRecord\Event\AfterUpdate;
 use Yiisoft\ActiveRecord\Event\AfterUpsert;
 use Yiisoft\ActiveRecord\Event\BeforeCreateQuery;
 use Yiisoft\ActiveRecord\Event\BeforeDelete;
+use Yiisoft\ActiveRecord\Event\BeforeDeleteAll;
 use Yiisoft\ActiveRecord\Event\BeforeInsert;
 use Yiisoft\ActiveRecord\Event\BeforePopulate;
 use Yiisoft\ActiveRecord\Event\BeforeSave;
@@ -33,6 +34,7 @@ use Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\Order;
 use Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\OrderItemEventsModel;
 use Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\OrderWithEventsItems;
 use Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\SetValueOnUpdateAr;
+use Yiisoft\Db\Expression\Expression;
 use Yiisoft\Test\Support\EventDispatcher\SimpleEventDispatcher;
 
 abstract class EventsTraitTest extends TestCase
@@ -194,115 +196,130 @@ abstract class EventsTraitTest extends TestCase
         $this->assertNotNull(CategoryEventsModel::query()->findByPk(1));
     }
 
-    public function testUnlinkWithDeleteDispatchesDeleteEventsOfJunctionModel(): void
+    public function testDeleteAllDispatchesBeforeAndAfterEventsAndAllowsModifyingConditionParamsAndCount(): void
     {
         $this->reloadFixtureAfterTest();
 
-        $deleted = [];
+        $dispatched = [];
 
         EventDispatcherProvider::set(
             OrderItemEventsModel::class,
             new SimpleEventDispatcher(
-                static function (object $event) use (&$deleted): void {
-                    if ($event instanceof BeforeDelete || $event instanceof AfterDelete) {
-                        /** @var OrderItemEventsModel $model */
-                        $model = $event->model;
-                        $deleted[] = [$event::class, $model->order_id, $model->item_id];
+                static function (object $event) use (&$dispatched): void {
+                    if ($event instanceof BeforeDeleteAll) {
+                        $dispatched[] = [$event::class, $event->model::class, $event->condition, $event->params];
+                        $event->condition = ['and', new Expression('[[order_id]] = :oid'), new Expression('[[item_id]] = :iid')];
+                        $event->params = [':oid' => 1, ':iid' => 2];
+                    } elseif ($event instanceof AfterDeleteAll) {
+                        $dispatched[] = [$event::class, $event->count, $event->condition, $event->params];
+                        $event->count = 10;
                     }
                 },
             ),
         );
 
-        $order = OrderWithEventsItems::query()->findByPk(1);
-        $this->assertNotNull($order);
-        $this->assertCount(2, $order->relation('items'));
+        $model = new OrderItemEventsModel();
+        $result = $model->deleteAll(['order_id' => 999], [':unused' => 1]);
 
-        $item = Item::query()->findByPk(1);
-        $this->assertNotNull($item);
-
-        $order->unlink('items', $item, true);
-
-        $this->assertSame([[BeforeDelete::class, 1, 1], [AfterDelete::class, 1, 1]], $deleted);
-        $this->assertNull(OrderItemEventsModel::query()->findByPk([1, 1]));
-        $this->assertNotNull(OrderItemEventsModel::query()->findByPk([1, 2]));
-        $this->assertCount(1, $order->relation('items'));
-    }
-
-    public function testUnlinkWithDeleteKeepsJunctionRecordWhenBeforeDeletePreventsDefault(): void
-    {
-        $this->reloadFixtureAfterTest();
-
-        EventDispatcherProvider::set(
-            OrderItemEventsModel::class,
-            new SimpleEventDispatcher(
-                static function (object $event): void {
-                    if ($event instanceof BeforeDelete) {
-                        $event->preventDefault();
-                    }
-                },
-            ),
-        );
-
-        $order = OrderWithEventsItems::query()->findByPk(1);
-        $this->assertNotNull($order);
-
-        $item = Item::query()->findByPk(1);
-        $this->assertNotNull($item);
-
-        $this->assertCount(2, $order->relation('items'));
-
-        $order->unlink('items', $item, true);
-
-        $this->assertNotNull(OrderItemEventsModel::query()->findByPk([1, 1]));
-        // The models are still linked, so the populated relation keeps the item.
-        $this->assertCount(2, $order->relation('items'));
-    }
-
-    public function testUnlinkWithDeleteUnlinksWhenJunctionRecordIsAlreadyGone(): void
-    {
-        $this->reloadFixtureAfterTest();
-
-        // The record is removed by something else between being found and being deleted, so its deletion
-        // reports no deleted row.
-        EventDispatcherProvider::set(
-            OrderItemEventsModel::class,
-            new SimpleEventDispatcher(
-                static function (object $event): void {
-                    if ($event instanceof BeforeDelete) {
-                        $event->model->deleteAll(['order_id' => 1, 'item_id' => 1]);
-                        $event->preventDefault();
-                    }
-                },
-            ),
-        );
-
-        $order = OrderWithEventsItems::query()->findByPk(1);
-        $this->assertNotNull($order);
-        $this->assertCount(2, $order->relation('items'));
-
-        $item = Item::query()->findByPk(1);
-        $this->assertNotNull($item);
-
-        $order->unlink('items', $item, true);
-
-        $this->assertNull(OrderItemEventsModel::query()->findByPk([1, 1]));
-        $this->assertCount(1, $order->relation('items'));
-    }
-
-    public function testUnlinkWithDeleteAppliesDefaultConditionOfJunctionModelQuery(): void
-    {
-        $this->reloadFixtureAfterTest();
-
-        $order = OrderWithEventsItems::query()->findByPk(1);
-        $this->assertNotNull($order);
-
-        // The query of the junction model sees only the records with quantity greater than 1, of the two
-        // records of the order that is the one of item 2, and returns them as arrays unless told otherwise.
-        $order->unlink('scopedItems', Item::query()->findByPk(2), true);
-        $order->unlink('scopedItems', Item::query()->findByPk(1), true);
-
+        $this->assertSame(10, $result);
+        $this->assertCount(2, $dispatched);
+        $this->assertSame([BeforeDeleteAll::class, OrderItemEventsModel::class, ['order_id' => 999], [':unused' => 1]], $dispatched[0]);
+        $this->assertSame(AfterDeleteAll::class, $dispatched[1][0]);
+        $this->assertSame(1, $dispatched[1][1]);
+        $this->assertSame([':oid' => 1, ':iid' => 2], $dispatched[1][3]);
         $this->assertNull(OrderItemEventsModel::query()->findByPk([1, 2]));
         $this->assertNotNull(OrderItemEventsModel::query()->findByPk([1, 1]));
+
+        $condition = ['order_id' => 1];
+        $beforeEvent = new BeforeDeleteAll($model, $condition);
+        $this->assertSame([], $beforeEvent->params);
+        $count = 3;
+        $afterEvent = new AfterDeleteAll($model, $count);
+        $this->assertSame([], $afterEvent->condition);
+        $this->assertSame([], $afterEvent->params);
+    }
+
+    public function testDeleteAllPreventionReturnsZeroOrCustomReturnValue(): void
+    {
+        EventDispatcherProvider::set(
+            CategoryEventsModel::class,
+            new SimpleEventDispatcher(
+                static function (object $event): void {
+                    if ($event instanceof BeforeDeleteAll) {
+                        $event->preventDefault();
+                    }
+                },
+            ),
+        );
+
+        $model = new CategoryEventsModel();
+        $this->assertSame(0, $model->deleteAll(['id' => 1]));
+        $this->assertNotNull(CategoryEventsModel::query()->findByPk(1));
+
+        EventDispatcherProvider::set(
+            CategoryEventsModel::class,
+            new SimpleEventDispatcher(
+                static function (object $event): void {
+                    if ($event instanceof BeforeDeleteAll) {
+                        $event->preventDefault();
+                        $event->returnValue(42);
+                    }
+                },
+            ),
+        );
+
+        $this->assertSame(42, $model->deleteAll());
+        $this->assertNotNull(CategoryEventsModel::query()->findByPk(1));
+    }
+
+    public function testUnlinkAndUnlinkAllWithDeleteDispatchDeleteAllEventsOfJunctionModel(): void
+    {
+        $this->reloadFixtureAfterTest();
+
+        $events = [];
+
+        EventDispatcherProvider::set(
+            OrderItemEventsModel::class,
+            new SimpleEventDispatcher(
+                static function (object $event) use (&$events): void {
+                    if ($event instanceof BeforeDeleteAll) {
+                        $events[] = [$event::class, $event->condition];
+                    } elseif ($event instanceof AfterDeleteAll) {
+                        $events[] = [$event::class, $event->count, $event->condition];
+                    }
+                },
+            ),
+        );
+
+        $order = OrderWithEventsItems::query()->findByPk(1);
+        $this->assertNotNull($order);
+
+        $item = Item::query()->findByPk(1);
+        $this->assertNotNull($item);
+
+        $order->unlink('items', $item, true);
+
+        $this->assertSame(
+            [
+                [BeforeDeleteAll::class, ['order_id' => 1, 'item_id' => 1]],
+                [AfterDeleteAll::class, 1, ['order_id' => 1, 'item_id' => 1]],
+            ],
+            $events,
+        );
+        $this->assertNull(OrderItemEventsModel::query()->findByPk([1, 1]));
+        $this->assertNotNull(OrderItemEventsModel::query()->findByPk([1, 2]));
+
+        $events = [];
+        $order->unlinkAll('items', true);
+
+        $this->assertSame(
+            [
+                [BeforeDeleteAll::class, ['order_id' => 1]],
+                [AfterDeleteAll::class, 1, ['order_id' => 1]],
+            ],
+            $events,
+        );
+        $this->assertNull(OrderItemEventsModel::query()->findByPk([1, 2]));
     }
 
     public function testUpdateWithEventPrevention(): void

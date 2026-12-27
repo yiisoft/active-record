@@ -698,12 +698,6 @@ interface ActiveRecordInterface
      *
      * Otherwise, the foreign key will be set `null` and the record will be saved without validation.
      *
-     * If the relationship involves a junction model (that's a relation set with {@see ActiveQueryInterface::via()})
-     * and `$delete` is true, the records of the junction model are found and deleted with {@see delete()} one by one,
-     * so its events are dispatched. They are found with the query of the junction model, so the conditions that query
-     * has by default apply, and a record whose deletion is prevented stays, with the models still linked. A junction
-     * model without a primary key is deleted with {@see deleteAll()}, without its events and without those conditions.
-     *
      * @param string $relationName The relation name, for example, `orders` (case-sensitive).
      * @param self $linkedModel The active record to be unlinked from the current one.
      * @param bool $delete Whether to delete the active record that contains the foreign key.
@@ -719,9 +713,6 @@ interface ActiveRecordInterface
      * foreign key will be set `null` and the model will be saved without validation.
      *
      * To destroy the relationship without removing records, make sure your keys can be set to `null`.
-     *
-     * Unlike {@see unlink()}, the records of a junction model are deleted with {@see deleteAll()}, so its events are
-     * not dispatched.
      *
      * @param string $relationName The case-sensitive name of the relationship.
      * @param bool $delete Whether to delete the model that contains the foreign key.

@@ -13,8 +13,6 @@ final class OrderWithEventsItems extends Order
         return match ($name) {
             'orderItems' => $this->hasMany(OrderItemEventsModel::class, ['order_id' => 'id']),
             'items' => $this->hasMany(Item::class, ['id' => 'item_id'])->via('orderItems')->orderBy('item.id'),
-            'scopedOrderItems' => $this->hasMany(OrderItemScopedModel::class, ['order_id' => 'id']),
-            'scopedItems' => $this->hasMany(Item::class, ['id' => 'item_id'])->via('scopedOrderItems')->orderBy('item.id'),
             default => parent::relationQuery($name),
         };
     }

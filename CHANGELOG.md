@@ -2,9 +2,8 @@
 
 ## 1.2.1 under development
 
+- New #604: Add `BeforeDeleteAll` and `AfterDeleteAll` events to `EventsTrait::deleteAll()` (@KalimeroMK)
 - Enh #602: Remove redundant `ActiveQueryInterface` checks in `JoinsWithBuilder` (@vjik)
-- Bug #604: Delete junction model records one by one in `ActiveRecordInterface::unlink()`, so that the events of the
-  junction model are dispatched (@KalimeroMK)
 
 ## 1.2.0 December 26, 2026
 

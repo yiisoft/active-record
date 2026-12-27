@@ -8,6 +8,7 @@ use Yiisoft\ActiveRecord\ActiveQueryInterface;
 use Yiisoft\ActiveRecord\ActiveRecordInterface;
 use Yiisoft\ActiveRecord\Event\AfterCreateQuery;
 use Yiisoft\ActiveRecord\Event\AfterDelete;
+use Yiisoft\ActiveRecord\Event\AfterDeleteAll;
 use Yiisoft\ActiveRecord\Event\AfterInsert;
 use Yiisoft\ActiveRecord\Event\AfterPopulate;
 use Yiisoft\ActiveRecord\Event\AfterSave;
@@ -15,23 +16,28 @@ use Yiisoft\ActiveRecord\Event\AfterUpdate;
 use Yiisoft\ActiveRecord\Event\AfterUpsert;
 use Yiisoft\ActiveRecord\Event\BeforeCreateQuery;
 use Yiisoft\ActiveRecord\Event\BeforeDelete;
+use Yiisoft\ActiveRecord\Event\BeforeDeleteAll;
 use Yiisoft\ActiveRecord\Event\BeforeInsert;
 use Yiisoft\ActiveRecord\Event\BeforePopulate;
 use Yiisoft\ActiveRecord\Event\BeforeSave;
 use Yiisoft\ActiveRecord\Event\BeforeUpdate;
 use Yiisoft\ActiveRecord\Event\BeforeUpsert;
 use Yiisoft\ActiveRecord\Event\EventDispatcherProvider;
+use Yiisoft\Db\Connection\ConnectionInterface;
 
 /**
  * Trait to implement event dispatching for ActiveRecord.
  *
  * @see ActiveRecordInterface::delete()
+ * @see ActiveRecordInterface::deleteAll()
  * @see ActiveRecordInterface::insert()
  * @see ActiveRecordInterface::populateRecord()
  * @see ActiveRecordInterface::query()
  * @see ActiveRecordInterface::save()
  * @see ActiveRecordInterface::update()
  * @see ActiveRecordInterface::upsert()
+ *
+ * @phpstan-import-type ParamsType from ConnectionInterface
  */
 trait EventsTrait
 {
@@ -48,6 +54,27 @@ trait EventsTrait
         $result = parent::delete();
 
         $eventDispatcher->dispatch(new AfterDelete($this, $result));
+
+        return $result;
+    }
+
+    /**
+     * @param mixed[] $condition
+     * @param ParamsType $params
+     */
+    public function deleteAll(array $condition = [], array $params = []): int
+    {
+        $eventDispatcher = EventDispatcherProvider::get(static::class);
+        $eventDispatcher->dispatch($event = new BeforeDeleteAll($this, $condition, $params));
+
+        if ($event->isDefaultPrevented()) {
+            /** @var int */
+            return $event->getReturnValue() ?? 0;
+        }
+
+        $result = parent::deleteAll($condition, $params);
+
+        $eventDispatcher->dispatch(new AfterDeleteAll($this, $result, $condition, $params));
 
         return $result;
     }

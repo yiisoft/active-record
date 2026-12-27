@@ -32,6 +32,7 @@ Insert       | [BeforeInsert](../../src/Event/BeforeInsert.php)           | [Aft
 Update       | [BeforeUpdate](../../src/Event/BeforeUpdate.php)           | [AfterUpdate](../../src/Event/AfterUpdate.php)           
 Upsert       | [BeforeUpsert](../../src/Event/BeforeUpsert.php)           | [AfterUpsert](../../src/Event/AfterUpsert.php)           
 Delete       | [BeforeDelete](../../src/Event/BeforeDelete.php)           | [AfterDelete](../../src/Event/AfterDelete.php)           
+Delete All   | [BeforeDeleteAll](../../src/Event/BeforeDeleteAll.php)     | [AfterDeleteAll](../../src/Event/AfterDeleteAll.php)     
 
 Each action is called by the corresponding method in the Active Record class, e.g. `insert()`, `update()`, `delete()`.
 
