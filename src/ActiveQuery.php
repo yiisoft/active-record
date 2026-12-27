@@ -6,6 +6,7 @@ namespace Yiisoft\ActiveRecord;
 
 use Closure;
 use InvalidArgumentException;
+use LogicException;
 use ReflectionException;
 use Throwable;
 use Yiisoft\ActiveRecord\Internal\ArArrayHelper;
@@ -122,6 +123,11 @@ class ActiveQuery extends Query implements ActiveQueryInterface
     private array $with = [];
     private bool $multiple = false;
     private ?ActiveRecordInterface $primaryModel = null;
+    /**
+     * @var ActiveRecordInterface|null The model of the query the relation is loaded for with {@see with()}. Its casters
+     * convert the link values when the primary models are arrays.
+     */
+    private ?ActiveRecordInterface $withPrimaryModel = null;
     /** @var array<string, string> */
     private array $link = [];
 
@@ -302,6 +308,17 @@ class ActiveQuery extends Query implements ActiveQueryInterface
 
         if (!empty($this->on)) {
             $query->andWhere($this->on);
+        }
+
+        $whereCondition = $query->getWhere();
+        if ($whereCondition !== null) {
+            $query->setWhere(
+                Typecaster::toDatabaseCondition(
+                    $whereCondition,
+                    $this->getModel(),
+                    $this->getOtherTableNames($query),
+                ),
+            );
         }
 
         return $query;
@@ -520,7 +537,7 @@ class ActiveQuery extends Query implements ActiveQueryInterface
 
     public function findByPk(array|float|int|string $values): array|ActiveRecordInterface|null
     {
-        $values = (array) $values;
+        $values = array_values((array) $values);
 
         $model = $this->getModel();
         $primaryKey = $model->primaryKey();
@@ -535,15 +552,20 @@ class ActiveQuery extends Query implements ActiveQueryInterface
             );
         }
 
+        $condition = Typecaster::toDatabaseKeys(array_combine($primaryKey, $values), $model);
+
         if (!empty($this->getJoins()) || !empty($this->getJoinsWith())) {
             $tableName = $model->tableName();
+            $qualifiedCondition = [];
 
-            foreach ($primaryKey as &$pk) {
-                $pk = "$tableName.$pk";
+            foreach ($condition as $pk => $pkValue) {
+                $qualifiedCondition["$tableName.$pk"] = $pkValue;
             }
+
+            $condition = $qualifiedCondition;
         }
 
-        return (clone $this)->andWhere(array_combine($primaryKey, $values))->one();
+        return (clone $this)->andWhere($condition)->one();
     }
 
     public function sql(?string $value): static
@@ -607,7 +629,7 @@ class ActiveQuery extends Query implements ActiveQueryInterface
 
     public function populateRelation(string $name, array &$primaryModels): array
     {
-        return RelationPopulator::populate($this, $name, $primaryModels);
+        return RelationPopulator::populate($this, $name, $primaryModels, $this->withPrimaryModel);
     }
 
     public function isMultiple(): bool
@@ -684,7 +706,7 @@ class ActiveQuery extends Query implements ActiveQueryInterface
 
     protected function index(array $rows): array
     {
-        return ArArrayHelper::index($this->populate($rows), $this->indexBy);
+        return ArArrayHelper::index($this->populate($rows), $this->indexBy, $this->getModel());
     }
 
     /**
@@ -720,6 +742,34 @@ class ActiveQuery extends Query implements ActiveQueryInterface
             fn(array $row) => $this->getModel()->populateRecord($row),
             $rows,
         );
+    }
+
+    /**
+     * @return string[] The names and aliases of the tables of the query that aren't the model's table.
+     */
+    private function getOtherTableNames(QueryInterface $query): array
+    {
+        $tables = $query->getFrom();
+
+        foreach ($query->getJoins() as $join) {
+            /** @var mixed $table */
+            $table = $join[1] ?? null;
+
+            if (is_array($table)) {
+                $tables = [...$tables, ...$table];
+            } else {
+                $tables[] = $table;
+            }
+        }
+
+        $ownNames = [$this->getPrimaryTableName()];
+
+        try {
+            [, $ownNames[]] = TableNameAndAliasResolver::resolve($this);
+        } catch (LogicException) {
+        }
+
+        return Typecaster::findOtherTableNames($tables, $ownNames);
     }
 
     /**
@@ -822,6 +872,10 @@ class ActiveQuery extends Query implements ActiveQueryInterface
             if ($relation->isAsArray() === null) {
                 // inherit asArray from a primary query
                 $relation->asArray($this->asArray);
+            }
+
+            if ($relation instanceof self) {
+                $relation->withPrimaryModel = $primaryModel;
             }
 
             $relation->populateRelation($name, $models);

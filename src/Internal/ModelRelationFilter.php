@@ -26,8 +26,11 @@ final class ModelRelationFilter
     /**
      * @param array<ActiveRecordInterface|array<string, mixed>> $models
      */
-    public static function apply(ActiveQueryInterface $query, array $models): void
-    {
+    public static function apply(
+        ActiveQueryInterface $query,
+        array $models,
+        ?ActiveRecordInterface $primaryModel = null,
+    ): void {
         $link = $query->getLink();
         $columnNames = self::qualifyColumnNames($query, array_keys($link));
 
@@ -37,11 +40,13 @@ final class ModelRelationFilter
         if (count($columnNames) === 1) {
             /** @var string $linkedProperty Single key */
             $linkedProperty = reset($link);
+            /** @var string $propertyName */
+            $propertyName = array_key_first($link);
 
             if ($model instanceof ActiveRecordInterface) {
                 /** @var ActiveRecordInterface $model */
                 foreach ($models as $model) {
-                    $value = $model->get($linkedProperty);
+                    $value = Typecaster::toDatabaseKeyValue($model->get($linkedProperty), $linkedProperty, $model);
                     if ($value !== null) {
                         if (is_array($value)) {
                             $values = [...$values, ...$value];
@@ -51,10 +56,13 @@ final class ModelRelationFilter
                     }
                 }
             } else {
+                $casterModel = $primaryModel ?? $query->getModel();
+                $casterProperty = $primaryModel !== null ? $linkedProperty : $propertyName;
+
                 /** @var array<string, mixed> $model */
                 foreach ($models as $model) {
                     if (isset($model[$linkedProperty])) {
-                        $value = $model[$linkedProperty];
+                        $value = Typecaster::toDatabaseKeyValue($model[$linkedProperty], $casterProperty, $casterModel);
                         if (is_array($value)) {
                             $values = [...$values, ...$value];
                         } else {
@@ -77,8 +85,6 @@ final class ModelRelationFilter
             $values = [...$scalarValues, ...$nonScalarValues];
 
             $columnName = reset($columnNames);
-            /** @var string $propertyName */
-            $propertyName = array_key_first($link);
             $column = $query->getModel()->column($propertyName);
 
             match ($column->getType()) {
@@ -95,7 +101,7 @@ final class ModelRelationFilter
         if ($model instanceof ActiveRecordInterface) {
             /** @var ActiveRecordInterface $model */
             foreach ($models as $model) {
-                $value = $model->propertyValues($query->getLink());
+                $value = Typecaster::toDatabaseKeys($model->propertyValues($query->getLink()), $model);
                 if (!empty($value)) {
                     $values[] = array_combine($columnNames, array_merge($nulls, $value));
                 }
@@ -105,6 +111,19 @@ final class ModelRelationFilter
             foreach ($models as $model) {
                 $value = array_intersect_key($model, $nulls);
                 if (!empty($value)) {
+                    if ($primaryModel !== null) {
+                        $value = Typecaster::toDatabaseKeys($value, $primaryModel);
+                    } else {
+                        foreach ($link as $childProperty => $parentProperty) {
+                            if (isset($value[$parentProperty])) {
+                                $value[$parentProperty] = Typecaster::toDatabaseKeyValue(
+                                    $value[$parentProperty],
+                                    $childProperty,
+                                    $query->getModel(),
+                                );
+                            }
+                        }
+                    }
                     $values[] = array_combine($columnNames, array_merge($nulls, $value));
                 }
             }

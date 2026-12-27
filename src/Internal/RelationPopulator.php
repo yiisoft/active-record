@@ -10,6 +10,7 @@ use Yiisoft\ActiveRecord\ActiveQueryInterface;
 use Yiisoft\ActiveRecord\ActiveRecordInterface;
 use Yiisoft\Db\Query\QueryInterface;
 
+use function array_map;
 use function count;
 use function is_array;
 
@@ -26,9 +27,13 @@ final class RelationPopulator
      *
      * @return ActiveQueryResult[]
      */
-    public static function populate(ActiveQueryInterface $query, string $name, array &$primaryModels): array
-    {
-        [$result] = self::populateInternal($query, $name, $primaryModels);
+    public static function populate(
+        ActiveQueryInterface $query,
+        string $name,
+        array &$primaryModels,
+        ?ActiveRecordInterface $primaryModel = null,
+    ): array {
+        [$result] = self::populateInternal($query, $name, $primaryModels, $primaryModel);
         return $result;
     }
 
@@ -37,8 +42,12 @@ final class RelationPopulator
      *
      * @return list{ActiveQueryResult[], array<array<true>>}
      */
-    private static function populateInternal(ActiveQueryInterface $query, string $name, array &$primaryModels): array
-    {
+    private static function populateInternal(
+        ActiveQueryInterface $query,
+        string $name,
+        array &$primaryModels,
+        ?ActiveRecordInterface $primaryModel = null,
+    ): array {
         $via = $query->getVia();
         $viaMap = [];
         $viaModels = null;
@@ -46,8 +55,8 @@ final class RelationPopulator
 
         if ($via instanceof ActiveQueryInterface) {
             $viaQuery = $via;
-            $viaModels = JunctionRowsFinder::find($viaQuery, $primaryModels);
-            ModelRelationFilter::apply($query, $viaModels);
+            $viaModels = JunctionRowsFinder::find($viaQuery, $primaryModels, $primaryModel);
+            ModelRelationFilter::apply($query, $viaModels, $viaQuery->getModel());
         } elseif (is_array($via)) {
             [$viaName, $viaQuery] = $via;
 
@@ -57,10 +66,10 @@ final class RelationPopulator
             }
 
             $viaQuery->primaryModel(null);
-            [$viaModels, $viaMap] = self::populateInternal($viaQuery, $viaName, $primaryModels);
-            ModelRelationFilter::apply($query, $viaModels);
+            [$viaModels, $viaMap] = self::populateInternal($viaQuery, $viaName, $primaryModels, $primaryModel);
+            ModelRelationFilter::apply($query, $viaModels, $viaQuery->getModel());
         } else {
-            ModelRelationFilter::apply($query, $primaryModels);
+            ModelRelationFilter::apply($query, $primaryModels, $primaryModel);
         }
 
         if (!$query->isMultiple() && count($primaryModels) === 1) {
@@ -68,10 +77,10 @@ final class RelationPopulator
             $models = [$query->one()];
             self::populateInverseRelation($query, $models, $primaryModels);
 
-            $primaryModel = $primaryModels[0];
+            $firstPrimaryModel = $primaryModels[0];
 
-            if ($primaryModel instanceof ActiveRecordInterface) {
-                $primaryModel->populateRelation($name, $models[0]);
+            if ($firstPrimaryModel instanceof ActiveRecordInterface) {
+                $firstPrimaryModel->populateRelation($name, $models[0]);
             } else {
                 /** @var non-empty-list<array<string, mixed>> $primaryModels */
                 $primaryModels[0][$name] = $models[0];
@@ -96,12 +105,13 @@ final class RelationPopulator
             $query->getLink(),
             $models,
             isset($viaModels, $viaQuery) ? [$viaModels, $viaQuery, $viaMap] : null,
+            $query->getModel(),
         );
 
         $query->indexBy($indexBy);
 
         if ($indexBy !== null && $query->isMultiple()) {
-            $buckets = self::indexBuckets($buckets, $indexBy);
+            $buckets = self::indexBuckets($buckets, $indexBy, $query->getModel());
         }
 
         if ($viaQuery !== null) {
@@ -116,7 +126,7 @@ final class RelationPopulator
             $link = $query->getLink();
         }
 
-        self::populateRelationFromBuckets($query, $primaryModels, $buckets, $name, $link);
+        self::populateRelationFromBuckets($query, $primaryModels, $buckets, $name, $link, $primaryModel);
 
         return [$models, $returnMap];
     }
@@ -144,13 +154,13 @@ final class RelationPopulator
 
         $link = $relation->getLink();
         $indexBy = $relation->getIndexBy();
-        [$buckets] = self::buildBuckets($link, $primaryModels);
+        [$buckets] = self::buildBuckets($link, $primaryModels, null, $relation->getModel());
 
         if ($indexBy !== null && $relation->isMultiple()) {
-            $buckets = self::indexBuckets($buckets, $indexBy);
+            $buckets = self::indexBuckets($buckets, $indexBy, $relation->getModel());
         }
 
-        self::populateRelationFromBuckets($relation, $models, $buckets, $name, $link);
+        self::populateRelationFromBuckets($relation, $models, $buckets, $name, $link, $query->getModel());
     }
 
     /**
@@ -164,12 +174,13 @@ final class RelationPopulator
         array $buckets,
         string $name,
         array $link,
+        ?ActiveRecordInterface $prototypeModel = null,
     ): void {
         $indexBy = $query->getIndexBy();
         $default = $query->isMultiple() ? [] : null;
 
         foreach ($models as &$model) {
-            $keys = self::getModelKeys($model, $link);
+            $keys = self::getModelKeys($model, $link, $prototypeModel);
 
             if (empty($keys)) {
                 $value = $default;
@@ -207,13 +218,14 @@ final class RelationPopulator
         array $link,
         array $models,
         ?array $via = null,
+        ?ActiveRecordInterface $prototypeModel = null,
     ): array {
         $buckets = [];
         $linkKeys = array_keys($link);
 
         if ($via === null) {
             foreach ($models as $model) {
-                $keys = self::getModelKeys($model, $linkKeys);
+                $keys = self::getModelKeys($model, $linkKeys, $prototypeModel);
 
                 foreach ($keys as $key) {
                     $buckets[$key][] = $model;
@@ -227,10 +239,11 @@ final class RelationPopulator
         [$viaModels, $viaQuery, $viaMap] = $via;
         $viaLink = $viaQuery->getLink();
         $viaLinkKeys = array_keys($viaLink);
+        $viaPrototypeModel = $viaQuery->getModel();
 
         foreach ($viaModels as $viaModel) {
-            $key1 = self::getModelKeys($viaModel, $viaLinkKeys);
-            $key2 = self::getModelKeys($viaModel, $link);
+            $key1 = self::getModelKeys($viaModel, $viaLinkKeys, $viaPrototypeModel);
+            $key2 = self::getModelKeys($viaModel, $link, $viaPrototypeModel);
             $map[] = array_fill_keys($key2, array_fill_keys($key1, true));
         }
 
@@ -249,7 +262,7 @@ final class RelationPopulator
         }
 
         foreach ($models as $model) {
-            $keys = self::getModelKeys($model, $linkKeys);
+            $keys = self::getModelKeys($model, $linkKeys, $prototypeModel);
             /** @var bool[][] $filtered */
             $filtered = array_values(array_intersect_key($map, array_fill_keys($keys, null)));
 
@@ -270,10 +283,13 @@ final class RelationPopulator
      *
      * @return array<non-empty-array<ActiveQueryResult>>
      */
-    private static function indexBuckets(array $buckets, Closure|string $indexBy): array
-    {
+    private static function indexBuckets(
+        array $buckets,
+        Closure|string $indexBy,
+        ?ActiveRecordInterface $model = null,
+    ): array {
         return array_map(
-            static fn(array $models) => ArArrayHelper::index($models, $indexBy),
+            static fn(array $models) => ArArrayHelper::index($models, $indexBy, $model),
             $buckets,
         );
     }
@@ -284,23 +300,27 @@ final class RelationPopulator
      *
      * @return array<string|int>
      */
-    private static function getModelKeys(ActiveRecordInterface|array $model, array $properties): array
-    {
+    private static function getModelKeys(
+        ActiveRecordInterface|array $model,
+        array $properties,
+        ?ActiveRecordInterface $prototypeModel = null,
+    ): array {
         $key = [];
 
         if (is_array($model)) {
             foreach ($properties as $property) {
-                /** @var array<string, array<int|string>|string> $model */
                 if (isset($model[$property])) {
-                    $key[] = is_array($model[$property]) ? $model[$property] : (string) $model[$property];
+                    $value = $prototypeModel === null
+                        ? $model[$property]
+                        : Typecaster::toDatabaseKeyValue($model[$property], $property, $prototypeModel);
+                    $key[] = self::normalizeModelKeyValue($value);
                 }
             }
         } else {
             foreach ($properties as $property) {
-                /** @var array<int|string>|string|null $value */
-                $value = $model->get($property);
+                $value = Typecaster::toDatabaseKeyValue($model->get($property), $property, $model);
                 if ($value !== null) {
-                    $key[] = is_array($value) ? $value : (string) $value;
+                    $key[] = self::normalizeModelKeyValue($value);
                 }
             }
         }
@@ -310,5 +330,23 @@ final class RelationPopulator
             1 => is_array($key[0]) ? $key[0] : [$key[0]],
             default => [serialize($key)],
         };
+    }
+
+    /**
+     * @return array<int|string>|string
+     */
+    private static function normalizeModelKeyValue(mixed $value): array|string
+    {
+        if (is_array($value)) {
+            /** @var array<int|string> */
+            return array_map(self::stringifyScalarKey(...), $value);
+        }
+
+        return self::stringifyScalarKey($value);
+    }
+
+    private static function stringifyScalarKey(mixed $value): string
+    {
+        return (string) ArArrayHelper::normalizeIndexKey($value);
     }
 }
