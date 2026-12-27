@@ -493,27 +493,28 @@ abstract class PropertyCastingTest extends TestCase
         $value = new EmailAddress('db:Books');
 
         $this->assertSame(
-            ['category.name' => $value, 'customer.name' => 'Books', 'name' => 'Books'],
+            ['category.name' => $value, 'customer.name' => 'Books', 'name' => 'Books', 'x.name' => 'Books'],
             Typecaster::toDatabaseCondition(
-                ['category.name' => $value, 'customer.name' => $value, 'name' => $value],
+                ['category.name' => $value, 'customer.name' => $value, 'name' => $value, 'x.name' => $value],
                 $prefixed,
+                ['category'],
             ),
         );
         $this->assertSame(
-            ['between', 'category.name', $value, $value],
-            Typecaster::toDatabaseCondition(['between', 'category.name', $value, $value], $prefixed),
+            ['between', 'Main.Category.name', $value, $value],
+            Typecaster::toDatabaseCondition(['between', 'Main.Category.name', $value, $value], $prefixed, ['category']),
         );
         $this->assertEquals(
             new Between('category.name', $value, $value),
-            Typecaster::toDatabaseCondition(new Between('category.name', $value, $value), $prefixed),
+            Typecaster::toDatabaseCondition(new Between('category.name', $value, $value), $prefixed, ['category']),
         );
         $this->assertEquals(
-            new In('t.name', ['Books']),
-            Typecaster::toDatabaseCondition(new In('t.name', [$value]), $prefixed, ['t']),
+            new In('t.name', [$value]),
+            Typecaster::toDatabaseCondition(new In('t.name', [$value]), $prefixed, ['"t"']),
         );
         $this->assertEquals(
-            new In('category.name', [$value]),
-            Typecaster::toDatabaseCondition(new In('category.name', [$value]), $prefixed, ['t']),
+            new In('category.name', ['Books']),
+            Typecaster::toDatabaseCondition(new In('category.name', [$value]), $prefixed),
         );
     }
 
@@ -562,9 +563,40 @@ abstract class PropertyCastingTest extends TestCase
             ),
         );
         $this->assertSame(
-            ['c', '"c2"'],
-            Typecaster::findTableAliases(['c' => 'main.customer', '"Customer" "c2"', 'customer', 'profile p', 5], 'customer'),
+            ['profile', 'p', 'item', 'profile', 'order', 'o', 'category', 'ca,'],
+            Typecaster::findOtherTableNames(
+                [
+                    'c' => 'main.customer',
+                    '"Customer" "c2"',
+                    'customer',
+                    'profile p',
+                    5,
+                    new Expression('dossier d'),
+                    'item',
+                    'c3' => 'profile',
+                    'order AS o WITH (NOLOCK)',
+                    'category ca, customer c4',
+                ],
+                'customer',
+                ['c3'],
+            ),
         );
+
+        $expressionQueries = [
+            CastCustomer::query()->from(new Expression('{{customer}} {{c}}'))->where(['{{c}}.[[email]]' => $email]),
+            CastCustomer::query()
+                ->alias('c')
+                ->innerJoin(new Expression('{{customer}} {{c2}}'), '{{c2}}.[[id]] = {{c}}.[[id]]')
+                ->where(['{{c2}}.[[email]]' => $email]),
+            CastCustomer::query()
+                ->alias('c')
+                ->innerJoin(['s' => CastCustomer::query()], '{{s}}.[[id]] = {{c}}.[[id]]')
+                ->where(['{{s}}.[[email]]' => $email]),
+        ];
+
+        foreach ($expressionQueries as $query) {
+            $this->assertSame(1, $query->count());
+        }
     }
 
     public function testWithRelationOfActiveQuerySubclassAsArray(): void

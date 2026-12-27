@@ -316,7 +316,7 @@ class ActiveQuery extends Query implements ActiveQueryInterface
                 Typecaster::toDatabaseCondition(
                     $whereCondition,
                     $this->getModel(),
-                    $this->getPrimaryTableAliases($query),
+                    $this->getOtherTableNames($query),
                 ),
             );
         }
@@ -745,9 +745,9 @@ class ActiveQuery extends Query implements ActiveQueryInterface
     }
 
     /**
-     * @return string[] The aliases the model's table is used with in the query.
+     * @return string[] The names and aliases of the tables of the query that aren't the model's table.
      */
-    private function getPrimaryTableAliases(QueryInterface $query): array
+    private function getOtherTableNames(QueryInterface $query): array
     {
         $tables = $query->getFrom();
 
@@ -762,15 +762,14 @@ class ActiveQuery extends Query implements ActiveQueryInterface
             }
         }
 
-        $aliases = Typecaster::findTableAliases($tables, $this->getPrimaryTableName());
-
         try {
             [, $alias] = TableNameAndAliasResolver::resolve($this);
-            $aliases[] = $alias;
+            $aliases = [$alias];
         } catch (LogicException) {
+            $aliases = [];
         }
 
-        return $aliases;
+        return Typecaster::findOtherTableNames($tables, $this->getPrimaryTableName(), $aliases);
     }
 
     /**
