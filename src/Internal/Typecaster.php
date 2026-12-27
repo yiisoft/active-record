@@ -35,7 +35,6 @@ use function array_key_exists;
 use function array_map;
 use function array_reverse;
 use function count;
-use function in_array;
 use function is_a;
 use function is_array;
 use function is_bool;
@@ -190,21 +189,21 @@ final class Typecaster
         ActiveRecordInterface $model,
         array $otherTableNames = [],
     ): array|ExpressionInterface|string|null {
-        return self::convertCondition($condition, $model, array_map(self::normalizeTableName(...), $otherTableNames));
+        return self::convertCondition($condition, $model, array_map(self::splitTableName(...), $otherTableNames));
     }
 
     /**
-     * Finds the names and aliases of the tables of a query that aren't the given table.
+     * Finds the names and aliases of the tables of a query that aren't in `$ownNames`.
      *
      * A table given as an expression or a query is left out: what it selects from isn't known.
      *
      * @param array<mixed> $tables The tables as `FROM` and `JOIN` take them: `'profile p'` or `['p' => 'profile']`.
-     * @param string[] $tableAliases The aliases that are known to be of the given table.
+     * @param string[] $ownNames The name and aliases of the model's table.
      * @return string[]
      */
-    public static function findOtherTableNames(array $tables, string $tableName, array $tableAliases = []): array
+    public static function findOtherTableNames(array $tables, array $ownNames): array
     {
-        $ownNames = array_map(self::normalizeTableName(...), [$tableName, ...$tableAliases]);
+        $ownTables = array_map(self::splitTableName(...), $ownNames);
         $names = [];
 
         foreach ($tables as $alias => $table) {
@@ -218,14 +217,14 @@ final class Typecaster
                 $alias = $matches[2] ?? null;
             }
 
-            if (in_array(self::normalizeTableName($table), $ownNames, true)) {
+            if (self::tableMatchesAny($table, $ownTables)) {
                 continue;
             }
 
-            foreach ([$table, $alias] as $name) {
-                if ($name !== null && !in_array(self::normalizeTableName($name), $ownNames, true)) {
-                    $names[] = $name;
-                }
+            $names[] = $table;
+
+            if ($alias !== null && !self::tableMatchesAny($alias, $ownTables)) {
+                $names[] = $alias;
             }
         }
 
@@ -239,43 +238,43 @@ final class Typecaster
 
     /**
      * @param array<mixed>|ExpressionInterface|string|null $condition
-     * @param string[] $otherTableNames
+     * @param array<array{string, string}> $otherTables
      * @return array<mixed>|ExpressionInterface|string|null
      */
     private static function convertCondition(
         array|ExpressionInterface|string|null $condition,
         ActiveRecordInterface $model,
-        array $otherTableNames,
+        array $otherTables,
     ): array|ExpressionInterface|string|null {
         if ($condition === null || is_string($condition)) {
             return $condition;
         }
 
         if (is_array($condition)) {
-            return self::convertArrayCondition($condition, $model, $otherTableNames);
+            return self::convertArrayCondition($condition, $model, $otherTables);
         }
 
-        return self::convertExpressionCondition($condition, $model, $otherTableNames);
+        return self::convertExpressionCondition($condition, $model, $otherTables);
     }
 
     /**
-     * @param string[] $otherTableNames
+     * @param array<array{string, string}> $otherTables
      */
-    private static function conditionValue(mixed $value, string $column, ActiveRecordInterface $model, array $otherTableNames): mixed
+    private static function conditionValue(mixed $value, string $column, ActiveRecordInterface $model, array $otherTables): mixed
     {
-        $property = self::extractPropertyName($column, $otherTableNames);
+        $property = self::extractPropertyName($column, $otherTables);
 
         return $property === null ? $value : self::toDatabaseKeyValue($value, $property, $model);
     }
 
     /**
      * @param array<mixed> $values
-     * @param string[] $otherTableNames
+     * @param array<array{string, string}> $otherTables
      * @return array<mixed>
      */
-    private static function conditionValues(array $values, string $column, ActiveRecordInterface $model, array $otherTableNames): array
+    private static function conditionValues(array $values, string $column, ActiveRecordInterface $model, array $otherTables): array
     {
-        $property = self::extractPropertyName($column, $otherTableNames);
+        $property = self::extractPropertyName($column, $otherTables);
 
         if ($property === null) {
             return $values;
@@ -307,17 +306,17 @@ final class Typecaster
 
     /**
      * @param array<mixed> $condition
-     * @param string[] $otherTableNames
+     * @param array<array{string, string}> $otherTables
      * @return array<mixed>
      */
-    private static function convertArrayCondition(array $condition, ActiveRecordInterface $model, array $otherTableNames): array
+    private static function convertArrayCondition(array $condition, ActiveRecordInterface $model, array $otherTables): array
     {
         if ($condition === []) {
             return [];
         }
 
         if (isset($condition[0])) {
-            return self::convertOperatorCondition($condition, $model, $otherTableNames);
+            return self::convertOperatorCondition($condition, $model, $otherTables);
         }
 
         foreach ($condition as $column => $value) {
@@ -326,9 +325,9 @@ final class Typecaster
             }
 
             if (is_array($value)) {
-                $condition[$column] = self::conditionValues($value, $column, $model, $otherTableNames);
+                $condition[$column] = self::conditionValues($value, $column, $model, $otherTables);
             } elseif (!$value instanceof QueryInterface) {
-                $condition[$column] = self::conditionValue($value, $column, $model, $otherTableNames);
+                $condition[$column] = self::conditionValue($value, $column, $model, $otherTables);
             }
         }
 
@@ -337,10 +336,10 @@ final class Typecaster
 
     /**
      * @param array<mixed> $condition
-     * @param string[] $otherTableNames
+     * @param array<array{string, string}> $otherTables
      * @return array<mixed>
      */
-    private static function convertOperatorCondition(array $condition, ActiveRecordInterface $model, array $otherTableNames): array
+    private static function convertOperatorCondition(array $condition, ActiveRecordInterface $model, array $otherTables): array
     {
         if (!is_string($condition[0])) {
             return $condition;
@@ -352,7 +351,7 @@ final class Typecaster
             $count = count($condition);
             for ($i = 1; $i < $count; $i++) {
                 if (is_array($condition[$i]) || $condition[$i] instanceof ExpressionInterface) {
-                    $condition[$i] = self::convertCondition($condition[$i], $model, $otherTableNames);
+                    $condition[$i] = self::convertCondition($condition[$i], $model, $otherTables);
                 }
             }
 
@@ -369,36 +368,36 @@ final class Typecaster
             ($operator === '=' || $operator === '!=' || $operator === '<>' || $operator === '>' || $operator === '>=' || $operator === '<' || $operator === '<=')
             && array_key_exists(2, $condition)
         ) {
-            $condition[2] = self::conditionValue($condition[2], $column, $model, $otherTableNames);
+            $condition[2] = self::conditionValue($condition[2], $column, $model, $otherTables);
             return $condition;
         }
 
         if (($operator === 'BETWEEN' || $operator === 'NOT BETWEEN') && array_key_exists(2, $condition) && array_key_exists(3, $condition)) {
-            $condition[2] = self::conditionValue($condition[2], $column, $model, $otherTableNames);
-            $condition[3] = self::conditionValue($condition[3], $column, $model, $otherTableNames);
+            $condition[2] = self::conditionValue($condition[2], $column, $model, $otherTables);
+            $condition[3] = self::conditionValue($condition[3], $column, $model, $otherTables);
             return $condition;
         }
 
         if (($operator === 'IN' || $operator === 'NOT IN') && isset($condition[2]) && is_array($condition[2])) {
-            $condition[2] = self::conditionValues($condition[2], $column, $model, $otherTableNames);
+            $condition[2] = self::conditionValues($condition[2], $column, $model, $otherTables);
         }
 
         return $condition;
     }
 
     /**
-     * @param string[] $otherTableNames
+     * @param array<array{string, string}> $otherTables
      */
     private static function convertExpressionCondition(
         ExpressionInterface $condition,
         ActiveRecordInterface $model,
-        array $otherTableNames,
+        array $otherTables,
     ): ExpressionInterface {
         if ($condition instanceof AbstractCompare && is_string($condition->column)) {
             $class = $condition::class;
             return new $class(
                 $condition->column,
-                self::conditionValue($condition->value, $condition->column, $model, $otherTableNames),
+                self::conditionValue($condition->value, $condition->column, $model, $otherTables),
             );
         }
 
@@ -406,8 +405,8 @@ final class Typecaster
             $class = $condition::class;
             return new $class(
                 $condition->column,
-                self::conditionValue($condition->intervalStart, $condition->column, $model, $otherTableNames),
-                self::conditionValue($condition->intervalEnd, $condition->column, $model, $otherTableNames),
+                self::conditionValue($condition->intervalStart, $condition->column, $model, $otherTables),
+                self::conditionValue($condition->intervalEnd, $condition->column, $model, $otherTables),
             );
         }
 
@@ -415,7 +414,7 @@ final class Typecaster
             $class = $condition::class;
             return new $class(
                 $condition->column,
-                self::conditionValues($condition->values, $condition->column, $model, $otherTableNames),
+                self::conditionValues($condition->values, $condition->column, $model, $otherTables),
             );
         }
 
@@ -425,7 +424,7 @@ final class Typecaster
                 /** @var array<mixed>|bool|ExpressionInterface|float|int|string $converted */
                 $converted = is_bool($expr) || is_int($expr) || is_float($expr)
                     ? $expr
-                    : self::convertCondition($expr, $model, $otherTableNames);
+                    : self::convertCondition($expr, $model, $otherTables);
                 $expressions[] = $converted;
             }
             $class = $condition::class;
@@ -433,27 +432,27 @@ final class Typecaster
         }
 
         if ($condition instanceof Not) {
-            return new Not(self::convertCondition($condition->condition, $model, $otherTableNames));
+            return new Not(self::convertCondition($condition->condition, $model, $otherTables));
         }
 
         return $condition;
     }
 
     /**
-     * @param string[] $otherTableNames Normalized names and aliases of the other tables.
+     * @param array<array{string, string}> $otherTables Normalized `[schema, table]` pairs of the other tables.
      *
      * @return string|null The property name, or `null` when the column is qualified with the name of another table.
      */
-    private static function extractPropertyName(string $column, array $otherTableNames): ?string
+    private static function extractPropertyName(string $column, array $otherTables): ?string
     {
-        $dotPos = strrpos($column, '.');
+        $lastDotPos = strrpos($column, '.');
 
-        if ($dotPos !== false) {
-            if (in_array(self::normalizeTableName(substr($column, 0, $dotPos)), $otherTableNames, true)) {
+        if ($lastDotPos !== false) {
+            if (self::tableMatchesAny(substr($column, 0, $lastDotPos), $otherTables)) {
                 return null;
             }
 
-            $column = substr($column, $dotPos + 1);
+            $column = substr($column, $lastDotPos + 1);
         }
 
         return self::unquoteName($column);
@@ -468,14 +467,37 @@ final class Typecaster
     }
 
     /**
-     * Table names are compared without quotes, the schema name and the case, as a database does for unquoted names.
+     * @param array<array{string, string}> $candidates
      */
-    private static function normalizeTableName(string $name): string
+    private static function tableMatchesAny(string $table, array $candidates): bool
     {
-        $name = trim(self::unquoteName($name), " \n\r\t,");
-        $dotPos = strrpos($name, '.');
+        [$qualified, $bare] = self::splitTableName($table);
 
-        return strtolower($dotPos === false ? $name : substr($name, $dotPos + 1));
+        foreach ($candidates as [$candidateQualified, $candidateBare]) {
+            if (
+                $bare === $candidateBare
+                && ($qualified === '' || $candidateQualified === '' || $qualified === $candidateQualified)
+            ) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Table names are compared without quotes and case, and with the schema prefix when both names specify one.
+     *
+     * @return array{string, string} `[qualified, table]` where `qualified` is `''` when no schema is given.
+     */
+    private static function splitTableName(string $name): array
+    {
+        $name = strtolower(trim(self::unquoteName($name), " \n\r\t,"));
+        $lastDotPos = strrpos($name, '.');
+
+        return $lastDotPos === false
+            ? ['', $name]
+            : [$name, substr($name, $lastDotPos + 1)];
     }
 
     /**

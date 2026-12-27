@@ -504,13 +504,31 @@ abstract class PropertyCastingTest extends TestCase
             ['between', 'Main.Category.name', $value, $value],
             Typecaster::toDatabaseCondition(['between', 'Main.Category.name', $value, $value], $prefixed, ['category']),
         );
+        $this->assertSame(
+            [
+                'public.category.name' => $value,
+                'category.name' => $value,
+                'a.customer.name' => 'Books',
+                'b.customer.name' => $value,
+            ],
+            Typecaster::toDatabaseCondition(
+                [
+                    'public.category.name' => $value,
+                    'category.name' => $value,
+                    'a.customer.name' => $value,
+                    'b.customer.name' => $value,
+                ],
+                $prefixed,
+                ['public.category', 'b.customer'],
+            ),
+        );
         $this->assertEquals(
             new Between('category.name', $value, $value),
             Typecaster::toDatabaseCondition(new Between('category.name', $value, $value), $prefixed, ['category']),
         );
         $this->assertEquals(
-            new In('t.name', [$value]),
-            Typecaster::toDatabaseCondition(new In('t.name', [$value]), $prefixed, ['"t"']),
+            new In('t .name', [$value]),
+            Typecaster::toDatabaseCondition(new In('t .name', [$value]), $prefixed, ['"t"']),
         );
         $this->assertEquals(
             new In('category.name', ['Books']),
@@ -576,9 +594,22 @@ abstract class PropertyCastingTest extends TestCase
                     'c3' => 'profile',
                     'order AS o WITH (NOLOCK)',
                     'category ca, customer c4',
+                    'customer, profile',
                 ],
-                'customer',
-                ['c3'],
+                ['customer', 'c3'],
+            ),
+        );
+        $this->assertSame(
+            ['archive.customer', 'ac', 'b.customer', 'bc'],
+            Typecaster::findOtherTableNames(
+                [
+                    'public.customer pc',
+                    'customer',
+                    'archive.customer ac',
+                    'a.customer ac2',
+                    'b.customer bc',
+                ],
+                ['public.customer', 'a.customer'],
             ),
         );
 

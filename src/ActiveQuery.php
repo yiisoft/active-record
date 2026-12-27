@@ -762,14 +762,14 @@ class ActiveQuery extends Query implements ActiveQueryInterface
             }
         }
 
+        $ownNames = [$this->getPrimaryTableName()];
+
         try {
-            [, $alias] = TableNameAndAliasResolver::resolve($this);
-            $aliases = [$alias];
+            [, $ownNames[]] = TableNameAndAliasResolver::resolve($this);
         } catch (LogicException) {
-            $aliases = [];
         }
 
-        return Typecaster::findOtherTableNames($tables, $this->getPrimaryTableName(), $aliases);
+        return Typecaster::findOtherTableNames($tables, $ownNames);
     }
 
     /**
