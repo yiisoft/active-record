@@ -1183,9 +1183,9 @@ class ActiveQuery extends Query implements ActiveQueryInterface
     }
 
     /**
-     * @return array<mixed>|ExpressionInterface|null
+     * @return array<mixed>|ExpressionInterface
      */
-    private function buildSoftDeleteCondition(string $alias): array|ExpressionInterface|null
+    private function buildSoftDeleteCondition(string $alias): array|ExpressionInterface
     {
         if ($this->onlyDeleted) {
             $conditions = array_map(
