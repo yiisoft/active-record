@@ -34,9 +34,12 @@ final class Order extends ActiveRecord
 
 `sync()` compares the current links in the database with the desired targets inside a transaction:
 
-- Newly added targets are inserted (using `Command::insertBatch()` for `viaTable()` or junction model `insert()` for
-  `via()`, so model events and handlers run).
+- Newly added targets are inserted one by one, using `Command::insert()` for `viaTable()` or junction model `insert()`
+  for `via()`, so insert events and handlers of the junction model run.
 - Existing links not present in `$targets` are removed when `$detach` is `true`.
+- Existing links are removed and updated using `deleteAll()` and `updateAll()` for `via()`, the same as in `unlink()` and
+  `unlinkAll()`, so delete and update events of the junction model do not run. In particular, junction records with
+  `SoftDelete` are deleted from the database.
 - Unchanged links are left untouched, preserving existing pivot columns and timestamps.
 
 Targets can be passed as scalar keys, `ActiveRecordInterface` instances, composite key arrays, or a map of key to extra
@@ -73,6 +76,8 @@ For a direct `hasMany()` relation, `sync()` accepts new and existing child model
 - Existing child models already belonging to the parent are updated only when `isChanged()` is `true`.
 - Existing child models missing from `$targets` are deleted (`delete: true`, default) or unlinked by setting their
   foreign key to `null` (`delete: false`).
+- Existing child models can be passed as primary keys, but not as arrays with other values. To change a child, pass its
+  model.
 
 ```php
 $result = $order->sync('orderItems', [$existingEditedItem, $newItem]);
@@ -111,6 +116,19 @@ $results = $order->saveWith([
 ]);
 ```
 
-If any insert, update, or delete fails, the entire transaction is rolled back.
+By default, existing links missing from the targets are removed only for relations passed with explicit targets. For
+relations passed by name, they are kept, because the populated records may have been loaded with a filter. Pass
+`detach: true` to remove them as well:
+
+```php
+$customer = Customer::query()->with('orders')->findByPk(1);
+
+$customer->saveWith(['orders']); // Saves populated orders, keeps the others
+$customer->saveWith(['orders'], detach: true); // Also removes orders which are not populated
+```
+
+If any insert, update, or delete fails, the entire transaction is rolled back and the primary model and the passed
+related models return to the state they had before the call, so the call can be repeated. If `saveWith()` or `sync()` is
+called inside your own transaction and that transaction is rolled back later, the models are not restored.
 
 Back to [Extending Functionality With Traits](traits.md).

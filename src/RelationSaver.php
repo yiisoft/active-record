@@ -4,13 +4,23 @@ declare(strict_types=1);
 
 namespace Yiisoft\ActiveRecord;
 
+use Closure;
+use DateTimeInterface;
 use InvalidArgumentException;
+use Throwable;
+use Yiisoft\ActiveRecord\Internal\ModelStateSnapshot;
+use Yiisoft\Db\Constant\ColumnType;
 use Yiisoft\Db\Exception\InvalidCallException;
+use Yiisoft\Db\Expression\Expression;
 use Yiisoft\Db\Query\Query;
 use Yiisoft\Db\Schema\TableSchemaInterface;
 
 use function array_combine;
+use function array_diff_key;
 use function array_fill_keys;
+use function array_filter;
+use function array_flip;
+use function array_intersect;
 use function array_key_exists;
 use function array_key_first;
 use function array_keys;
@@ -18,6 +28,7 @@ use function array_map;
 use function array_merge;
 use function array_values;
 use function count;
+use function implode;
 use function in_array;
 use function is_array;
 use function is_float;
@@ -67,8 +78,14 @@ final class RelationSaver
             );
         }
 
+        $snapshot = new ModelStateSnapshot();
+        $snapshot->add($model);
+        $targets = self::snapshotTargets($snapshot, $targets);
+
         /** @var SyncResult */
-        return $model->db()->transaction(
+        return self::transaction(
+            $model,
+            $snapshot,
             static fn(): SyncResult => self::syncRelation($model, $relationName, $relation, $targets, $detach, $delete),
         );
     }
@@ -83,7 +100,9 @@ final class RelationSaver
      * @param ActiveRecordInterface $model Primary model instance.
      * @param array<int|string, mixed> $relations List of populated relation names (for example, `['customer', 'items']`)
      * or map of relation name to target model(s) or keys (for example, `['customer' => $customer, 'tags' => [1, 2]]`).
-     * @param bool $detach Whether existing links missing from `$relations` should be unlinked.
+     * @param bool|null $detach Whether existing links missing from `$relations` should be unlinked. By default (`null`),
+     * they are unlinked only for relations passed with explicit targets. Relations passed by name are only attached and
+     * updated, because the populated records may be a filtered subset of the records stored in the database.
      * @param bool $delete Whether detached junction or child records should be deleted (`true`) or have their foreign
      * keys set to `null` (`false`).
      *
@@ -92,13 +111,16 @@ final class RelationSaver
     public static function save(
         ActiveRecordInterface $model,
         array $relations = [],
-        bool $detach = true,
+        ?bool $detach = null,
         bool $delete = true,
     ): array {
         $orderedNames = [];
         $belongsTo = [];
         $dependentHasOne = [];
         $multiple = [];
+
+        $snapshot = new ModelStateSnapshot();
+        $snapshot->add($model);
 
         foreach ($relations as $key => $value) {
             if (is_int($key)) {
@@ -121,6 +143,7 @@ final class RelationSaver
                 $target = $value;
             }
 
+            $detachRelation = $detach ?? !is_int($key);
             $orderedNames[] = $name;
             $relation = $model->relationQuery($name);
 
@@ -132,7 +155,7 @@ final class RelationSaver
                 }
 
                 /** @var iterable<array-key, ActiveRecordInterface|array<string, mixed>|float|int|string> $target */
-                $multiple[$name] = [$relation, $target];
+                $multiple[$name] = [$relation, self::snapshotTargets($snapshot, $target), $detachRelation];
                 continue;
             }
 
@@ -140,6 +163,10 @@ final class RelationSaver
                 throw new InvalidArgumentException(
                     "Target for singular relation \"$name\" must be an ActiveRecordInterface instance or null.",
                 );
+            }
+
+            if ($target !== null) {
+                $snapshot->add($target);
             }
 
             $link = $relation->getLink();
@@ -154,29 +181,31 @@ final class RelationSaver
             }
 
             if ($p1 && (!$p2 || ($model->isNew() && $target !== null && !$target->isNew()))) {
-                $belongsTo[$name] = [$relation, $target];
+                $belongsTo[$name] = [$relation, $target, $detachRelation];
             } else {
-                $dependentHasOne[$name] = [$relation, $target];
+                $dependentHasOne[$name] = [$relation, $target, $detachRelation];
             }
         }
 
         /** @var array<string, SyncResult> */
-        return $model->db()->transaction(
-            static function () use ($model, $orderedNames, $belongsTo, $dependentHasOne, $multiple, $detach, $delete): array {
+        return self::transaction(
+            $model,
+            $snapshot,
+            static function () use ($model, $orderedNames, $belongsTo, $dependentHasOne, $multiple, $delete): array {
                 $computed = [];
 
-                foreach ($belongsTo as $name => [$relation, $target]) {
-                    $computed[$name] = self::saveBelongsTo($model, $name, $relation, $target, $detach);
+                foreach ($belongsTo as $name => [$relation, $target, $detachRelation]) {
+                    $computed[$name] = self::saveBelongsTo($model, $name, $relation, $target, $detachRelation);
                 }
 
                 $model->save();
 
-                foreach ($dependentHasOne as $name => [$relation, $target]) {
-                    $computed[$name] = self::saveDependentHasOne($model, $name, $relation, $target, $detach, $delete);
+                foreach ($dependentHasOne as $name => [$relation, $target, $detachRelation]) {
+                    $computed[$name] = self::saveDependentHasOne($model, $name, $relation, $target, $detachRelation, $delete);
                 }
 
-                foreach ($multiple as $name => [$relation, $targets]) {
-                    $computed[$name] = self::syncRelation($model, $name, $relation, $targets, $detach, $delete);
+                foreach ($multiple as $name => [$relation, $targets, $detachRelation]) {
+                    $computed[$name] = self::syncRelation($model, $name, $relation, $targets, $detachRelation, $delete);
                 }
 
                 $results = [];
@@ -187,6 +216,54 @@ final class RelationSaver
                 return $results;
             },
         );
+    }
+
+    /**
+     * Runs the callback in a transaction and restores the in-memory state of the models when it is rolled back.
+     *
+     * @template T
+     *
+     * @param Closure(): T $callback
+     *
+     * @return T
+     */
+    private static function transaction(
+        ActiveRecordInterface $model,
+        ModelStateSnapshot $snapshot,
+        Closure $callback,
+    ): mixed {
+        try {
+            /** @var T */
+            return $model->db()->transaction($callback);
+        } catch (Throwable $e) {
+            $snapshot->restore();
+
+            throw $e;
+        }
+    }
+
+    /**
+     * @param iterable<array-key, ActiveRecordInterface|array<string, mixed>|float|int|string> $targets
+     *
+     * @return iterable<array-key, ActiveRecordInterface|array<string, mixed>|float|int|string>
+     */
+    private static function snapshotTargets(ModelStateSnapshot $snapshot, iterable $targets): iterable
+    {
+        $pairs = [];
+        foreach ($targets as $key => $target) {
+            if ($target instanceof ActiveRecordInterface) {
+                $snapshot->add($target);
+            }
+
+            $pairs[] = [$key, $target];
+        }
+
+        // Iterators can be not rewindable and can have duplicate keys.
+        return (static function () use ($pairs): iterable {
+            foreach ($pairs as [$key, $target]) {
+                yield $key => $target;
+            }
+        })();
     }
 
     private static function saveBelongsTo(
@@ -351,6 +428,9 @@ final class RelationSaver
             $relatedProp = array_key_first($link);
             $ownerProp = $link[$relatedProp];
             $ownerValue = $model->get($ownerProp);
+            if ($ownerValue === null && self::isArrayColumn($model, $ownerProp)) {
+                $ownerValue = [];
+            }
             if (is_array($ownerValue)) {
                 return self::syncArrayPropertyRelation(
                     $model,
@@ -402,19 +482,29 @@ final class RelationSaver
         $ownerColumns = self::extractOwnerLinkValues($model, $viaRelation->getLink(), $relationName);
 
         $scopeCondition = $ownerColumns;
-        $viaWhere = $viaRelation->getWhere();
-        if (!empty($viaWhere)) {
-            $scopeCondition = ['and', $scopeCondition, $viaWhere];
-        }
-        $viaOn = $viaRelation->getOn();
-        if (!empty($viaOn)) {
-            $scopeCondition = ['and', $scopeCondition, $viaOn];
+        $viaConditions = array_values(array_filter([$viaRelation->getWhere(), $viaRelation->getOn()]));
+        if ($viaConditions !== []) {
+            $viaCondition = ['and', ...$viaConditions];
+            $viaParams = $viaRelation->getParams();
+            if ($viaParams !== []) {
+                // Keep the bound parameters together with the condition in all queries below.
+                $viaSql = $model->db()->getQueryBuilder()->buildCondition($viaCondition, $viaParams);
+                $viaCondition = new Expression("($viaSql)", $viaParams);
+            }
+            $scopeCondition = ['and', $scopeCondition, $viaCondition];
         }
 
         $link = $relation->getLink();
         $junctionKeyCols = array_values($link);
         $selectColumns = $junctionKeyCols;
         [$desired, $extraColumns] = self::parseViaTargets($targets, $link, $relationName);
+        $linkColumns = array_intersect($extraColumns, [...array_keys($ownerColumns), ...$junctionKeyCols]);
+        if ($linkColumns !== []) {
+            throw new InvalidArgumentException(
+                "Pivot columns for relation \"$relationName\" cannot contain link columns: \""
+                . implode('", "', $linkColumns) . '".',
+            );
+        }
         foreach ($extraColumns as $col) {
             if (!in_array($col, $selectColumns, true)) {
                 $selectColumns[] = $col;
@@ -507,7 +597,7 @@ final class RelationSaver
                 foreach ($item['extra'] as $col => $newVal) {
                     $oldTyped = self::typecastColumnValue($tableSchema, $col, $existingRow[$col] ?? null);
                     $newTyped = self::typecastColumnValue($tableSchema, $col, $newVal);
-                    if ($oldTyped !== $newTyped) {
+                    if (!self::isSameValue($oldTyped, $newTyped)) {
                         $changedExtra[$col] = $newVal;
                     }
                 }
@@ -803,6 +893,14 @@ final class RelationSaver
                     }
                     $pkMap[$pkName] = $target[$pkName];
                 }
+
+                $unknownKeys = array_keys(array_diff_key($target, array_flip($childPkNames)));
+                if ($unknownKeys !== []) {
+                    throw new InvalidArgumentException(
+                        "Target array for relation \"$relationName\" can contain only primary keys, got: \""
+                        . implode('", "', $unknownKeys) . '".',
+                    );
+                }
             } else {
                 throw new InvalidArgumentException("Invalid target for relation \"$relationName\".");
             }
@@ -944,6 +1042,22 @@ final class RelationSaver
         $column = $tableSchema->getColumn($columnName);
 
         return $column !== null ? $column->phpTypecast($value) : $value;
+    }
+
+    private static function isSameValue(mixed $old, mixed $new): bool
+    {
+        if ($old instanceof DateTimeInterface && $new instanceof DateTimeInterface) {
+            return $old == $new;
+        }
+
+        return $old === $new;
+    }
+
+    private static function isArrayColumn(ActiveRecordInterface $model, string $propertyName): bool
+    {
+        $type = $model->db()->getTableSchema($model->tableName())?->getColumn($propertyName)?->getType();
+
+        return $type === ColumnType::ARRAY || $type === ColumnType::JSON;
     }
 
     /**

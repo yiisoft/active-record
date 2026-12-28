@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Yiisoft\ActiveRecord\Tests;
 
 use ArrayIterator;
+use DateTimeImmutable;
 use Generator;
 use InvalidArgumentException;
 use stdClass;
@@ -21,6 +22,7 @@ use Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\CustomerSyncModel;
 use Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\Dossier;
 use Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\Employee;
 use Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\Item;
+use Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\NullablePromotion;
 use Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\Order;
 use Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\OrderItemWithEvents;
 use Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\OrderSyncModel;
@@ -31,6 +33,7 @@ use Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\User;
 use Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\UserProfile;
 use Yiisoft\Db\Exception\InvalidCallException;
 use Yiisoft\Db\Query\Query;
+use Yiisoft\Db\Schema\Column\ColumnBuilder;
 use Yiisoft\Test\Support\EventDispatcher\SimpleEventDispatcher;
 
 use function array_keys;
@@ -131,11 +134,13 @@ abstract class RelationSaverTest extends TestCase
         $t1 = new ConstraintTargetModel();
         $t1->C_id_1 = 3;
         $t1->C_id_2 = 30;
+        $t1->C_index_2_1 = 30;
         $t1->insert();
 
         $t2 = new ConstraintTargetModel();
         $t2->C_id_1 = 4;
         $t2->C_id_2 = 40;
+        $t2->C_index_2_1 = 40;
         $t2->insert();
 
         $batchRes = $owner->sync('targets', [
@@ -295,16 +300,19 @@ abstract class RelationSaverTest extends TestCase
         $t1 = new ConstraintTargetModel();
         $t1->C_id_1 = 1;
         $t1->C_id_2 = 10;
+        $t1->C_index_2_1 = 10;
         $t1->insert();
 
         $t2 = new ConstraintTargetModel();
         $t2->C_id_1 = 1;
         $t2->C_id_2 = 20;
+        $t2->C_index_2_1 = 20;
         $t2->insert();
 
         $t3 = new ConstraintTargetModel();
         $t3->C_id_1 = 2;
         $t3->C_id_2 = 30;
+        $t3->C_index_2_1 = 30;
         $t3->insert();
 
         $res1 = $owner->sync('targets', [
@@ -705,16 +713,18 @@ abstract class RelationSaverTest extends TestCase
         /** @var Employee $employee1 */
         $employee1 = Employee::query()->findByPk([1, 1]);
         /** @var Dossier $existingDossier3 */
-        $existingDossier3 = Dossier::query()->findByPk(3);
+        $existingDossier3 = Dossier::query()->where(['id' => 3])->one();
         $empRes = RelationSaver::save($employee1, ['dossier' => $existingDossier3]);
         $this->assertSame(1, $existingDossier3->getDepartmentId());
         $this->assertSame(1, $existingDossier3->getEmployeeId());
-        $this->assertSame([3], $empRes['dossier']->attached);
-        $this->assertSame([1], $empRes['dossier']->detached);
+        // The primary key of `dossier` is composite on Oracle, so the keys are not compared directly.
+        $this->assertCount(1, $empRes['dossier']->attached);
+        $this->assertCount(1, $empRes['dossier']->detached);
+        $this->assertSame(0, Dossier::query()->where(['id' => 1])->count());
 
         // Existing Dossier #2 with partial null oldValue on employee_id -> readExistingOwnerForeignKey returns null
         /** @var Dossier $partialDossier */
-        $partialDossier = Dossier::query()->findByPk(2);
+        $partialDossier = Dossier::query()->where(['id' => 2])->one();
         $partialDossier->assignOldValues(['id' => 2, 'department_id' => 2, 'employee_id' => null, 'summary' => 'old']);
         /** @var Employee $employee22 */
         $employee22 = Employee::query()->findByPk([2, 2]);
@@ -758,6 +768,195 @@ abstract class RelationSaverTest extends TestCase
             0,
             CustomerSyncModel::query()->where(['email' => 'rollback@example.com'])->count(),
         );
+    }
+
+    public function testSaveWithCanBeRepeatedAfterRollback(): void
+    {
+        $this->reloadFixtureAfterTest();
+
+        $customer = new CustomerSyncModel();
+        $customer->setEmail('retry@example.com');
+
+        $order = new OrderSyncModel();
+        $order->setCreatedAt(1700000020);
+        $order->setUpdatedAt(1700000020);
+        $order->setTotal(50.0);
+
+        try {
+            $order->saveWith(['customer' => $customer, 'itemsViaTable' => [new Item()]]);
+            $this->fail('Expected InvalidCallException was not thrown.');
+        } catch (InvalidCallException) {
+        }
+
+        $this->assertTrue($customer->isNew());
+        $this->assertTrue($order->isNew());
+        $this->assertNull($customer->get('id'));
+        $this->assertNull($order->get('id'));
+        $this->assertFalse($order->isRelationPopulated('customer'));
+        $this->assertSame('retry@example.com', $customer->getEmail());
+
+        $results = $order->saveWith([
+            'customer' => $customer,
+            'itemsViaTable' => [1 => ['quantity' => 1, 'subtotal' => 50.0]],
+        ]);
+
+        $this->assertSame([$customer->getId()], $results['customer']->attached);
+        $this->assertSame([1], $results['itemsViaTable']->attached);
+        $this->assertSame(1, CustomerSyncModel::query()->where(['email' => 'retry@example.com'])->count());
+
+        $savedOrder = OrderSyncModel::query()->findByPk($order->getId());
+        $this->assertInstanceOf(OrderSyncModel::class, $savedOrder);
+        $this->assertSame($customer->getId(), $savedOrder->getCustomerId());
+        $this->assertCount(1, $savedOrder->relation('itemsViaTable'));
+    }
+
+    public function testSyncRestoresTargetsAfterRollback(): void
+    {
+        $this->reloadFixtureAfterTest();
+
+        /** @var CustomerSyncModel $customer */
+        $customer = CustomerSyncModel::query()->findByPk(2);
+        /** @var OrderWithNullFK $order */
+        $order = OrderWithNullFK::query()->findByPk(1);
+        $order->set('total', 77.0);
+
+        try {
+            $customer->sync('ordersWithNullFK', new ArrayIterator([$order, 999]));
+            $this->fail('Expected InvalidCallException was not thrown.');
+        } catch (InvalidCallException) {
+        }
+
+        $this->assertSame(1, $order->getCustomerId());
+        $this->assertSame(['total' => 77.0], $order->newValues());
+        $this->assertSame(
+            2,
+            OrderWithNullFK::query()->where(['customer_id' => 2])->count(),
+        );
+    }
+
+    public function testSaveWithByNameKeepsNotPopulatedRecords(): void
+    {
+        $this->reloadFixtureAfterTest();
+
+        $load = static fn(): CustomerSyncModel => CustomerSyncModel::query()
+            ->with(['ordersWithNullFK' => static fn($query) => $query->andWhere(['id' => 2])])
+            ->findByPk(2);
+
+        $result = $load()->saveWith(['ordersWithNullFK']);
+        $this->assertFalse($result['ordersWithNullFK']->hasChanges());
+        $this->assertNotNull(OrderWithNullFK::query()->findByPk(3));
+
+        $result = $load()->saveWith(['ordersWithNullFK'], detach: true);
+        $this->assertSame([3], $result['ordersWithNullFK']->detached);
+        $this->assertNull(OrderWithNullFK::query()->findByPk(3));
+    }
+
+    public function testSyncViaTableWithScalarKeys(): void
+    {
+        $this->reloadFixtureAfterTest();
+
+        /** @var OrderSyncModel $order */
+        $order = OrderSyncModel::query()->findByPk(1);
+
+        $this->assertFalse($order->sync('itemsViaTable', [1, '2'])->hasChanges());
+
+        $result = $order->sync('itemsViaTable', [2]);
+        $this->assertSame([1], $result->detached);
+        $this->assertSame([], $result->attached);
+    }
+
+    public function testSyncViaTableWithBoundParams(): void
+    {
+        $this->reloadFixtureAfterTest();
+
+        /** @var OrderSyncModel $order */
+        $order = OrderSyncModel::query()->findByPk(2);
+
+        $result = $order->sync('itemsViaTableWithParams', [
+            4 => ['quantity' => 3, 'subtotal' => 10.0],
+        ]);
+
+        $this->assertSame([], $result->attached);
+        $this->assertSame([5], $result->detached);
+        $this->assertSame([4], $result->updated);
+
+        // Item 3 with subtotal 8 is out of the relation condition and must stay linked.
+        $itemIds = (new Query(self::db()))->select('item_id')->from('order_item')->where(['order_id' => 2])->column();
+        $this->assertEqualsCanonicalizing([3, 4], array_map(intval(...), $itemIds));
+    }
+
+    public function testSyncViaTableDoesNotUpdateSameDateTime(): void
+    {
+        $this->reloadFixtureAfterTest();
+
+        $db = self::db();
+        $db->createCommand()->createTable('order_item_dated', [
+            'order_id' => ColumnBuilder::integer(),
+            'item_id' => ColumnBuilder::integer(),
+            'added_at' => ColumnBuilder::datetime(),
+        ])->execute();
+
+        try {
+            /** @var OrderSyncModel $order */
+            $order = OrderSyncModel::query()->findByPk(1);
+            $sync = static fn(string $date): SyncResult => $order->sync(
+                'itemsViaDatedTable',
+                [1 => ['added_at' => new DateTimeImmutable($date)]],
+            );
+
+            $this->assertSame([1], $sync('2026-01-01 10:00:00')->attached);
+            $this->assertFalse($sync('2026-01-01 10:00:00')->hasChanges());
+            $this->assertSame([1], $sync('2026-01-01 11:00:00')->updated);
+        } finally {
+            $db->createCommand()->dropTable('order_item_dated')->execute();
+        }
+    }
+
+    public function testSyncNullArrayProperty(): void
+    {
+        $this->reloadFixtureAfterTest();
+
+        /** @var Promotion $source */
+        $source = Promotion::query()->findByPk(1);
+        $promotion = new NullablePromotion();
+        $promotion->title = $source->title;
+        $promotion->json_item_ids = [];
+        $promotion->insert();
+        $promotion->json_item_ids = null;
+
+        $result = RelationSaver::sync($promotion, 'itemsViaJson', [1, 2]);
+
+        $this->assertSame([1, 2], $result->attached);
+        $reloaded = Promotion::query()->findByPk($promotion->id);
+        $this->assertInstanceOf(Promotion::class, $reloaded);
+        $this->assertSame([1, 2], $reloaded->json_item_ids);
+    }
+
+    public function testSyncRejectsColumnsWhichCannotBeSaved(): void
+    {
+        /** @var CustomerSyncModel $customer */
+        $customer = CustomerSyncModel::query()->findByPk(1);
+        try {
+            $customer->sync('orders', [['id' => 1, 'total' => 999.0]]);
+            $this->fail('Expected InvalidArgumentException was not thrown.');
+        } catch (InvalidArgumentException $e) {
+            $this->assertSame(
+                'Target array for relation "orders" can contain only primary keys, got: "total".',
+                $e->getMessage(),
+            );
+        }
+
+        /** @var OrderSyncModel $order */
+        $order = OrderSyncModel::query()->findByPk(1);
+        try {
+            $order->sync('itemsViaTable', [1 => ['order_id' => 2, 'item_id' => 3, 'quantity' => 1]]);
+            $this->fail('Expected InvalidArgumentException was not thrown.');
+        } catch (InvalidArgumentException $e) {
+            $this->assertSame(
+                'Pivot columns for relation "itemsViaTable" cannot contain link columns: "order_id", "item_id".',
+                $e->getMessage(),
+            );
+        }
     }
 
     public function testValidationExceptionsWithExactMessages(): void

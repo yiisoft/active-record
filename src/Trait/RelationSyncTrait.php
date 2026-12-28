@@ -40,7 +40,8 @@ trait RelationSyncTrait
      *
      * @param array<int|string, mixed> $relations List of populated relation names (for example, `['customer', 'items']`)
      * or map of relation name to target model(s) or keys (for example, `['customer' => $customer, 'tags' => [1, 2]]`).
-     * @param bool $detach Whether existing links missing from `$relations` should be unlinked.
+     * @param bool|null $detach Whether existing links missing from `$relations` should be unlinked. By default (`null`),
+     * they are unlinked only for relations passed with explicit targets, and kept for relations passed by name.
      * @param bool $delete Whether detached junction or child records should be deleted (`true`) or have their foreign
      * keys set to `null` (`false`).
      *
@@ -48,7 +49,7 @@ trait RelationSyncTrait
      */
     public function saveWith(
         array $relations = [],
-        bool $detach = true,
+        ?bool $detach = null,
         bool $delete = true,
     ): array {
         return RelationSaver::save($this, $relations, $detach, $delete);
