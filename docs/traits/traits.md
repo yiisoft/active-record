@@ -18,6 +18,8 @@ and should be used based on your specific needs.
   relations (e.g. `getOrdersQuery()` for `orders` relation);
 - [PrivatePropertiesTrait](private-properties.md) allows using [private properties](../create-model.md#private-properties) 
   in a model;
+- [RelationSyncTrait](relation-sync.md) provides `sync()` and `saveWith()` methods for diff-based relation
+  synchronization and transactional saving with relations;
 - [RepositoryTrait](repository.md) provides methods to interact with a model as a repository.
 
 All traits are optional and can be used as needed. They can be combined to create models with the desired functionality.

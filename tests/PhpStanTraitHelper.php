@@ -16,6 +16,7 @@ use Yiisoft\ActiveRecord\Trait\LazyLoadGuardTrait;
 use Yiisoft\ActiveRecord\Trait\MagicPropertiesTrait;
 use Yiisoft\ActiveRecord\Trait\MagicRelationsTrait;
 use Yiisoft\ActiveRecord\Trait\PrivatePropertiesTrait;
+use Yiisoft\ActiveRecord\Trait\RelationSyncTrait;
 use Yiisoft\ActiveRecord\Trait\RepositoryTrait;
 
 /**
@@ -33,6 +34,7 @@ final class PhpStanTraitHelper extends ActiveRecord
     use LazyLoadGuardTrait;
     use MagicPropertiesTrait;
     use MagicRelationsTrait;
+    use RelationSyncTrait;
     use RepositoryTrait;
     use PrivatePropertiesTrait {
         MagicPropertiesTrait::get insteadof PrivatePropertiesTrait;
