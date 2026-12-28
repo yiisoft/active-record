@@ -116,9 +116,14 @@ $results = $order->saveWith([
 ]);
 ```
 
-By default, existing links missing from the targets are removed only for relations passed with explicit targets. For
-relations passed by name, they are kept, because the populated records may have been loaded with a filter. Pass
-`detach: true` to remove them as well:
+By default, existing links missing from the targets are removed for relations passed with explicit targets. For
+relations passed by name:
+
+- a singular relation populated with a record replaces the existing one;
+- a singular relation populated with `null` and multiple relations keep existing links, because they may have been loaded
+  with a filter.
+
+Pass `detach: true` to remove existing links in these cases as well:
 
 ```php
 $customer = Customer::query()->with('orders')->findByPk(1);
@@ -129,6 +134,9 @@ $customer->saveWith(['orders'], detach: true); // Also removes orders which are 
 
 If any insert, update, or delete fails, the entire transaction is rolled back and the primary model and the passed
 related models return to the state they had before the call, so the call can be repeated. If `saveWith()` or `sync()` is
-called inside your own transaction and that transaction is rolled back later, the models are not restored.
+called inside your own transaction and that transaction is rolled back later, the models are not restored. Readonly
+properties and values generated for properties with hooks are not restored either.
+
+Iterable targets, for example generators, are read before the transaction starts.
 
 Back to [Extending Functionality With Traits](traits.md).

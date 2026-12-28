@@ -851,6 +851,32 @@ abstract class RelationSaverTest extends TestCase
         $this->assertNull(OrderWithNullFK::query()->findByPk(3));
     }
 
+    public function testSaveWithByNameSingularRelations(): void
+    {
+        $this->reloadFixtureAfterTest();
+
+        /** @var CustomerSyncModel $customer */
+        $customer = CustomerSyncModel::query()->findByPk(1);
+
+        $newOrder = new OrderWithNullFK();
+        $newOrder->set('created_at', 1700000000);
+        $newOrder->set('total', 10.0);
+        $customer->populateRelation('singleOrderWithNullFK', $newOrder);
+        $result = $customer->saveWith(['singleOrderWithNullFK']);
+        $this->assertSame([$newOrder->getId()], $result['singleOrderWithNullFK']->attached);
+        $this->assertSame([1], $result['singleOrderWithNullFK']->detached);
+        $this->assertNull(OrderWithNullFK::query()->findByPk(1));
+
+        $customer->populateRelation('singleOrderWithNullFK', null);
+        $result = $customer->saveWith(['singleOrderWithNullFK']);
+        $this->assertFalse($result['singleOrderWithNullFK']->hasChanges());
+        $this->assertNotNull(OrderWithNullFK::query()->findByPk($newOrder->getId()));
+
+        $customer->populateRelation('singleOrderWithNullFK', null);
+        $result = $customer->saveWith(['singleOrderWithNullFK'], detach: true);
+        $this->assertSame([$newOrder->getId()], $result['singleOrderWithNullFK']->detached);
+    }
+
     public function testSyncViaTableWithScalarKeys(): void
     {
         $this->reloadFixtureAfterTest();
@@ -894,6 +920,7 @@ abstract class RelationSaverTest extends TestCase
             'order_id' => ColumnBuilder::integer(),
             'item_id' => ColumnBuilder::integer(),
             'added_at' => ColumnBuilder::datetime(),
+            'added_on' => ColumnBuilder::date(),
         ])->execute();
 
         try {
@@ -907,6 +934,10 @@ abstract class RelationSaverTest extends TestCase
             $this->assertSame([1], $sync('2026-01-01 10:00:00')->attached);
             $this->assertFalse($sync('2026-01-01 10:00:00')->hasChanges());
             $this->assertSame([1], $sync('2026-01-01 11:00:00')->updated);
+
+            $targets = [1 => ['added_on' => new DateTimeImmutable('2026-01-01 10:00:00')]];
+            $this->assertSame([1], $order->sync('itemsViaDatedTable', $targets)->updated);
+            $this->assertFalse($order->sync('itemsViaDatedTable', $targets)->hasChanges());
         } finally {
             $db->createCommand()->dropTable('order_item_dated')->execute();
         }

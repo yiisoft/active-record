@@ -24,7 +24,8 @@ final class OrderSyncModel extends Order
                     ['order_id' => 'id'],
                     static fn(ActiveQueryInterface $query) => $query->andWhere(
                         ['>=', 'subtotal', new Expression(':min', [':min' => 0])],
-                    )->andWhere('{{order_item}}.[[subtotal]] >= :subtotal', [':subtotal' => 10]),
+                    )->andWhere('{{order_item}}.[[subtotal]] >= :subtotal', [':subtotal' => 10])
+                        ->addParams([':unused' => 1]),
                 ),
             'itemsViaDatedTable' => $this->hasMany(Item::class, ['id' => 'item_id'])
                 ->viaTable('order_item_dated', ['order_id' => 'id']),

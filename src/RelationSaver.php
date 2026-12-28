@@ -35,9 +35,14 @@ use function is_float;
 use function is_int;
 use function is_iterable;
 use function is_string;
+use function ltrim;
+use function preg_match;
+use function preg_quote;
 use function reset;
 use function serialize;
 use function strval;
+
+use const ARRAY_FILTER_USE_KEY;
 
 /**
  * Transactional persistence and diff-based synchronization helpers for {@see ActiveRecordInterface} relations.
@@ -101,8 +106,9 @@ final class RelationSaver
      * @param array<int|string, mixed> $relations List of populated relation names (for example, `['customer', 'items']`)
      * or map of relation name to target model(s) or keys (for example, `['customer' => $customer, 'tags' => [1, 2]]`).
      * @param bool|null $detach Whether existing links missing from `$relations` should be unlinked. By default (`null`),
-     * they are unlinked only for relations passed with explicit targets. Relations passed by name are only attached and
-     * updated, because the populated records may be a filtered subset of the records stored in the database.
+     * they are unlinked for relations passed with explicit targets and for singular relations populated with a record.
+     * Multiple relations and singular relations populated with `null` keep existing links when passed by name, because
+     * they may have been loaded with a filter.
      * @param bool $delete Whether detached junction or child records should be deleted (`true`) or have their foreign
      * keys set to `null` (`false`).
      *
@@ -143,9 +149,9 @@ final class RelationSaver
                 $target = $value;
             }
 
-            $detachRelation = $detach ?? !is_int($key);
             $orderedNames[] = $name;
             $relation = $model->relationQuery($name);
+            $detachRelation = $detach ?? (!is_int($key) || (!$relation->isMultiple() && $target !== null));
 
             if ($relation->getVia() !== null || $relation->isMultiple()) {
                 if (!is_iterable($target)) {
@@ -489,6 +495,13 @@ final class RelationSaver
             if ($viaParams !== []) {
                 // Keep the bound parameters together with the condition in all queries below.
                 $viaSql = $model->db()->getQueryBuilder()->buildCondition($viaCondition, $viaParams);
+                // Parameters of other query parts, for example joins, are not used in the condition and cannot be bound.
+                $viaParams = array_filter(
+                    $viaParams,
+                    static fn(int|string $name): bool => is_int($name)
+                        || preg_match('/:' . preg_quote(ltrim($name, ':'), '/') . '\b/', $viaSql) === 1,
+                    ARRAY_FILTER_USE_KEY,
+                );
                 $viaCondition = new Expression("($viaSql)", $viaParams);
             }
             $scopeCondition = ['and', $scopeCondition, $viaCondition];
@@ -597,7 +610,7 @@ final class RelationSaver
                 foreach ($item['extra'] as $col => $newVal) {
                     $oldTyped = self::typecastColumnValue($tableSchema, $col, $existingRow[$col] ?? null);
                     $newTyped = self::typecastColumnValue($tableSchema, $col, $newVal);
-                    if (!self::isSameValue($oldTyped, $newTyped)) {
+                    if (!self::isSameValue($tableSchema, $col, $oldTyped, $newTyped)) {
                         $changedExtra[$col] = $newVal;
                     }
                 }
@@ -1044,10 +1057,17 @@ final class RelationSaver
         return $column !== null ? $column->phpTypecast($value) : $value;
     }
 
-    private static function isSameValue(mixed $old, mixed $new): bool
-    {
+    private static function isSameValue(
+        TableSchemaInterface $tableSchema,
+        string $columnName,
+        mixed $old,
+        mixed $new,
+    ): bool {
         if ($old instanceof DateTimeInterface && $new instanceof DateTimeInterface) {
-            return $old == $new;
+            // Compare values as they are stored, the column can keep only a part of them, for example only the date.
+            $column = $tableSchema->getColumn($columnName);
+
+            return $old == $new || ($column !== null && $column->dbTypecast($old) == $column->dbTypecast($new));
         }
 
         return $old === $new;
