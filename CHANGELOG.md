@@ -2,6 +2,8 @@
 
 ## 1.2.1 under development
 
+- New #608: Add `RelationSyncTrait`, `RelationSaver`, and `SyncResult` for transactional relation saving and diff-based
+  synchronization (@KalimeroMK)
 - Enh #602: Remove redundant `ActiveQueryInterface` checks in `JoinsWithBuilder` (@vjik)
 
 ## 1.2.0 December 26, 2026
