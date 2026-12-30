@@ -1,5 +1,9 @@
 # Yii Active Record Change Log
 
+## 2.0.0 under development
+
+- New #604: Add `BeforeDeleteAll` and `AfterDeleteAll` events to `EventsTrait::deleteAll()` (@KalimeroMK)
+
 ## 1.2.1 under development
 
 - Enh #602: Remove redundant `ActiveQueryInterface` checks in `JoinsWithBuilder` (@vjik)
