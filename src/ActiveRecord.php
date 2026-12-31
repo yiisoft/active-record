@@ -79,7 +79,7 @@ class ActiveRecord extends AbstractActiveRecord
 {
     public function get(string $propertyName): mixed
     {
-        return $this->$propertyName ?? null;
+        return $this->{$propertyName} ?? null;
     }
 
     public function propertyNames(): array
@@ -181,7 +181,7 @@ class ActiveRecord extends AbstractActiveRecord
 
     protected function populateProperty(string $name, mixed $value): void
     {
-        $this->$name = $value;
+        $this->{$name} = $value;
     }
 
     /**

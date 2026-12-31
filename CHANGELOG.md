@@ -3,6 +3,7 @@
 ## 1.2.1 under development
 
 - Enh #602: Remove redundant `ActiveQueryInterface` checks in `JoinsWithBuilder` (@vjik)
+- Enh #611: Wrap variable property and method names in curly braces (@TomasVotruba)
 
 ## 1.2.0 December 26, 2026
 

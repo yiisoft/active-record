@@ -80,7 +80,7 @@ trait MagicRelationsTrait
         }
 
         /** @var ActiveQueryInterface */
-        return $this->$getter();
+        return $this->{$getter}();
     }
 
     /**
