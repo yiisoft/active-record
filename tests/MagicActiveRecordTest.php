@@ -361,7 +361,7 @@ abstract class MagicActiveRecordTest extends TestCase
 
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage(
-            'Yiisoft\ActiveRecord\Tests\Stubs\MagicActiveRecord\Cat has no property named "noExist"',
+            Cat::class . ' has no property named "noExist"',
         );
 
         $cat->set('noExist', 1);
@@ -386,7 +386,7 @@ abstract class MagicActiveRecordTest extends TestCase
 
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage(
-            'Yiisoft\ActiveRecord\Tests\Stubs\MagicActiveRecord\Customer has no property named "noExist"',
+            Customer::class . ' has no property named "noExist"',
         );
         $customer->assignOldValue('noExist', 'samdark');
     }

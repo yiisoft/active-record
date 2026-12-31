@@ -2652,7 +2652,7 @@ abstract class ActiveQueryTest extends TestCase
         /** Throwing exception */
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage(
-            'Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\Customer has no relation named "items".',
+            Customer::class . ' has no relation named "items".',
         );
         $query->relationQuery('items');
     }
@@ -3024,7 +3024,7 @@ abstract class ActiveQueryTest extends TestCase
 
         $this->expectException(InvalidConfigException::class);
         $this->expectExceptionMessage(
-            'Primary key of "Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\NoPk" can not be empty.',
+            'Primary key of "' . NoPk::class . '" can not be empty.',
         );
         $query->all();
     }
