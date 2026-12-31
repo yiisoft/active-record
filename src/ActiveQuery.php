@@ -420,7 +420,7 @@ class ActiveQuery extends Query implements ActiveQueryInterface
     {
         $this->with = [];
         $this->joinsWith = array_map(
-            static fn(JoinWith $joinWith) => $joinWith->withoutEagerLoading(),
+            static fn(JoinWith $joinWith): JoinWith => $joinWith->withoutEagerLoading(),
             $this->joinsWith,
         );
         return $this;
@@ -701,7 +701,7 @@ class ActiveQuery extends Query implements ActiveQueryInterface
         if ($this->asArray) {
             $model = $this->getModel();
             return array_map(
-                static fn(array $row) => Typecaster::cast($row, $model),
+                static fn(array $row): array => Typecaster::cast($row, $model),
                 $rows,
             );
         }
@@ -717,7 +717,7 @@ class ActiveQuery extends Query implements ActiveQueryInterface
         /** @var non-empty-list<array<string, mixed>> $rows */
 
         return array_map(
-            fn(array $row) => $this->getModel()->populateRecord($row),
+            fn(array $row): ActiveRecordInterface => $this->getModel()->populateRecord($row),
             $rows,
         );
     }

@@ -275,7 +275,7 @@ class Customer extends ArrayableActiveRecord
     {
         return $this
             ->hasMany(Order::class, ['customer_id' => 'id'])
-            ->indexBy(fn(Order $order) => 'order_' . $order->getId());
+            ->indexBy(fn(Order $order): string => 'order_' . $order->getId());
     }
 
     public function getItems2(): array

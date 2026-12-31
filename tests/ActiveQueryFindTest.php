@@ -218,7 +218,7 @@ abstract class ActiveQueryFindTest extends TestCase
         $customer = Customer::query();
 
         $customers = $customer
-            ->indexBy(fn(Customer $customer) => $customer->getId() . '-' . $customer->getName())
+            ->indexBy(fn(Customer $customer): string => $customer->getId() . '-' . $customer->getName())
             ->orderBy('id')
             ->all();
 
@@ -251,7 +251,7 @@ abstract class ActiveQueryFindTest extends TestCase
 
         /** indexBy callable + asArray */
         $customerQuery = Customer::query();
-        $customers = $customerQuery->indexBy(fn($customer) => $customer['id'] . '-' . $customer['name'])->asArray()->all();
+        $customers = $customerQuery->indexBy(fn($customer): string => $customer['id'] . '-' . $customer['name'])->asArray()->all();
         $this->assertCount(3, $customers);
         $this->assertArrayHasKey('id', $customers['1-user1']);
         $this->assertArrayHasKey('name', $customers['1-user1']);

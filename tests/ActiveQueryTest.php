@@ -1763,9 +1763,9 @@ abstract class ActiveQueryTest extends TestCase
 
     public static function dataJoinWithThrowsException(): iterable
     {
-        yield [static fn(ActiveQueryInterface $query) => $query->groupBy('item.id')];
-        yield [static fn(ActiveQueryInterface $query) => $query->groupBy('item.category_id')->having('COUNT(*) > 1')];
-        yield [static fn(ActiveQueryInterface $query) => $query->union(Item::query()->where(['category_id' => 1]))];
+        yield [static fn(ActiveQueryInterface $query): ActiveQueryInterface => $query->groupBy('item.id')];
+        yield [static fn(ActiveQueryInterface $query): ActiveQueryInterface => $query->groupBy('item.category_id')->having('COUNT(*) > 1')];
+        yield [static fn(ActiveQueryInterface $query): ActiveQueryInterface => $query->union(Item::query()->where(['category_id' => 1]))];
     }
 
     #[DataProvider('dataJoinWithThrowsException')]
@@ -2989,7 +2989,7 @@ abstract class ActiveQueryTest extends TestCase
     {
         $query = Order::query()
             ->with([
-                'customer' => static fn(ActiveQueryInterface $query) => $query
+                'customer' => static fn(ActiveQueryInterface $query): ActiveQueryInterface => $query
                     ->from(new Expression('(SELECT * FROM {{customer}})'))
                     ->joinWith('profile'),
             ]);
@@ -3048,7 +3048,7 @@ abstract class ActiveQueryTest extends TestCase
         $orders = Order::query()
             ->joinWith(
                 [
-                    'customer' => static fn(ActiveQueryInterface $q) => $q->orderBy('customer.name ASC'),
+                    'customer' => static fn(ActiveQueryInterface $q): ActiveQueryInterface => $q->orderBy('customer.name ASC'),
                     'items',
                 ],
                 ['items'],

@@ -211,7 +211,7 @@ class Order extends ActiveRecord
             ->hasOne(Profile::class, ['id' => 'profile_id'])
             ->via(
                 'customer',
-                static fn(ActiveQueryInterface $query) => $query,
+                static fn(ActiveQueryInterface $query): ActiveQueryInterface => $query,
             );
     }
 
@@ -257,7 +257,7 @@ class Order extends ActiveRecord
         return $this->hasMany(
             OrderItem::class,
             ['order_id' => 'id'],
-        )->indexBy(fn($row) => $row['order_id'] . '_' . $row['item_id']);
+        )->indexBy(fn($row): string => $row['order_id'] . '_' . $row['item_id']);
     }
 
     public function getOrderItemsByName(): array
@@ -475,7 +475,7 @@ class Order extends ActiveRecord
             ->hasMany(Item::class, ['id' => 'item_id'])
             ->via(
                 'orderItems',
-                static fn(ActiveQueryInterface $query) => $query->where(['>=', 'subtotal', 10]),
+                static fn(ActiveQueryInterface $query): ActiveQueryInterface => $query->where(['>=', 'subtotal', 10]),
             );
     }
 
@@ -522,7 +522,7 @@ class Order extends ActiveRecord
             ->hasMany(Item::class, ['id' => 'item_id'])
             ->via(
                 'orderItemsWithNullFK',
-                static fn(ActiveQueryInterface $query) => $query->andOn(['>=', 'subtotal', 35]),
+                static fn(ActiveQueryInterface $query): ActiveQueryInterface => $query->andOn(['>=', 'subtotal', 35]),
             );
     }
 

@@ -273,7 +273,7 @@ final class RelationPopulator
     private static function indexBuckets(array $buckets, Closure|string $indexBy): array
     {
         return array_map(
-            static fn(array $models) => ArArrayHelper::index($models, $indexBy),
+            static fn(array $models): array => ArArrayHelper::index($models, $indexBy),
             $buckets,
         );
     }

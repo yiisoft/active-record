@@ -28,7 +28,7 @@ final class CustomerClosureField extends ArrayableActiveRecord
     {
         $fields = parent::fields();
 
-        $fields['status'] = static fn(self $customer) => $customer->status === 1 ? 'active' : 'inactive';
+        $fields['status'] = static fn(self $customer): string => $customer->status === 1 ? 'active' : 'inactive';
 
         return $fields;
     }

@@ -103,7 +103,7 @@ class Order extends MagicActiveRecord
         return $this->hasMany(
             OrderItem::class,
             ['order_id' => 'id'],
-        )->indexBy(fn($row) => $row['order_id'] . '_' . $row['item_id']);
+        )->indexBy(fn($row): string => $row['order_id'] . '_' . $row['item_id']);
     }
 
     public function getOrderItemsWithNullFKQuery(): ActiveQuery
