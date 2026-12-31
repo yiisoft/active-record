@@ -6,9 +6,6 @@ namespace Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord;
 
 use Yiisoft\ActiveRecord\ActiveRecord;
 
-/**
- * Class Animal.
- */
 class Animal extends ActiveRecord
 {
     protected int $id;

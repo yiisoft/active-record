@@ -8,8 +8,6 @@ use Yiisoft\ActiveRecord\ActiveQuery;
 use Yiisoft\ActiveRecord\Tests\Stubs\MagicActiveRecord;
 
 /**
- * Class OrderItem.
- *
  * @property int $order_id
  * @property int $item_id
  * @property int $quantity

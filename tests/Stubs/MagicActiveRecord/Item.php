@@ -8,8 +8,6 @@ use Yiisoft\ActiveRecord\ActiveQuery;
 use Yiisoft\ActiveRecord\Tests\Stubs\MagicActiveRecord;
 
 /**
- * Class Item.
- *
  * @property int $id
  * @property string $name
  * @property int $category_id

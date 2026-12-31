@@ -8,9 +8,6 @@ use Yiisoft\ActiveRecord\ActiveQuery;
 use Yiisoft\ActiveRecord\ActiveQueryInterface;
 use Yiisoft\ActiveRecord\ActiveRecord;
 
-/**
- * Class OrderItemWithDeepViaProfile.
- */
 final class OrderItemWithDeepViaProfile extends ActiveRecord
 {
     public int $order_id;

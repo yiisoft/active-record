@@ -6,9 +6,6 @@ namespace Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord;
 
 use Yiisoft\ActiveRecord\ActiveRecord;
 
-/**
- * Class Profile.
- */
 final class Profile extends ActiveRecord
 {
     public const TABLE_NAME = 'profile';

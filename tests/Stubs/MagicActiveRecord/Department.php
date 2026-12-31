@@ -8,8 +8,6 @@ use Yiisoft\ActiveRecord\ActiveQuery;
 use Yiisoft\ActiveRecord\Tests\Stubs\MagicActiveRecord;
 
 /**
- * Class Department
- *
  * @property int $id
  * @property string $title
  * @property Employee[] $employees

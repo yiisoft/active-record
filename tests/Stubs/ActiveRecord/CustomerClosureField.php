@@ -6,9 +6,6 @@ namespace Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord;
 
 use Yiisoft\ActiveRecord\Tests\Stubs\ArrayableActiveRecord;
 
-/**
- * Class CustomerClosureField.
- */
 final class CustomerClosureField extends ArrayableActiveRecord
 {
     protected int $id;

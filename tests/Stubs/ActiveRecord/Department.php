@@ -9,9 +9,6 @@ use Yiisoft\ActiveRecord\ActiveQueryInterface;
 use Yiisoft\ActiveRecord\ActiveRecord;
 use Yiisoft\ActiveRecord\ActiveRecordInterface;
 
-/**
- * Class Department
- */
 final class Department extends ActiveRecord
 {
     protected int $id;

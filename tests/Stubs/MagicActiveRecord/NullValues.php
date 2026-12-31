@@ -7,8 +7,6 @@ namespace Yiisoft\ActiveRecord\Tests\Stubs\MagicActiveRecord;
 use Yiisoft\ActiveRecord\Tests\Stubs\MagicActiveRecord;
 
 /**
- * Class NullValues.
- *
  * @property int $id
  * @property int $var1
  * @property int $var2

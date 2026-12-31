@@ -7,8 +7,6 @@ namespace Yiisoft\ActiveRecord\Tests\Stubs\MagicActiveRecord;
 use Yiisoft\ActiveRecord\Tests\Stubs\MagicActiveRecord;
 
 /**
- * Class Profile.
- *
  * @property int $id
  * @property string $description
  */
