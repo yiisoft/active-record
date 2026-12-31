@@ -1634,7 +1634,7 @@ abstract class ActiveRecordTest extends TestCase
         EventDispatcherProvider::set(
             CategoryAfterDelete::class,
             new SimpleEventDispatcher(
-                static function (object $event) {
+                static function (object $event): void {
                     if ($event instanceof AfterDelete) {
                         $event->model->isDeleted = true;
                     }

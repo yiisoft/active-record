@@ -113,7 +113,7 @@ class Order extends MagicActiveRecord
 
     public function getItemsQuery(): ActiveQuery
     {
-        return $this->hasMany(Item::class, ['id' => 'item_id'])->via('orderItems', static function ($q) {
+        return $this->hasMany(Item::class, ['id' => 'item_id'])->via('orderItems', static function ($q): void {
             // additional query configuration
         })->orderBy('item.id');
     }
@@ -133,14 +133,14 @@ class Order extends MagicActiveRecord
 
     public function getItemsInOrder1Query(): ActiveQuery
     {
-        return $this->hasMany(Item::class, ['id' => 'item_id'])->via('orderItems', static function ($q) {
+        return $this->hasMany(Item::class, ['id' => 'item_id'])->via('orderItems', static function ($q): void {
             $q->orderBy(['subtotal' => SORT_ASC]);
         })->orderBy('name');
     }
 
     public function getItemsInOrder2Query(): ActiveQuery
     {
-        return $this->hasMany(Item::class, ['id' => 'item_id'])->via('orderItems', static function ($q) {
+        return $this->hasMany(Item::class, ['id' => 'item_id'])->via('orderItems', static function ($q): void {
             $q->orderBy(['subtotal' => SORT_DESC]);
         })->orderBy('name');
     }
@@ -220,14 +220,14 @@ class Order extends MagicActiveRecord
 
     public function getExpensiveItemsUsingViaWithCallableQuery(): ActiveQuery
     {
-        return $this->hasMany(Item::class, ['id' => 'item_id'])->via('orderItems', function (ActiveQuery $q) {
+        return $this->hasMany(Item::class, ['id' => 'item_id'])->via('orderItems', function (ActiveQuery $q): void {
             $q->where(['>=', 'subtotal', 10]);
         });
     }
 
     public function getCheapItemsUsingViaWithCallableQuery(): ActiveQuery
     {
-        return $this->hasMany(Item::class, ['id' => 'item_id'])->via('orderItems', function (ActiveQuery $q) {
+        return $this->hasMany(Item::class, ['id' => 'item_id'])->via('orderItems', function (ActiveQuery $q): void {
             $q->where(['<', 'subtotal', 10]);
         });
     }

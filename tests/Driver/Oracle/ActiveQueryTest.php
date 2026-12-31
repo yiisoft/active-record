@@ -109,7 +109,7 @@ final class ActiveQueryTest extends \Yiisoft\ActiveRecord\Tests\ActiveQueryTest
         /** joining sub relations */
         $query = Order::query()->innerJoinWith(
             [
-                'items i' => static function ($q) use ($aliasMethod) {
+                'items i' => static function ($q) use ($aliasMethod): void {
                     /** @var $q ActiveQuery */
                     if ($aliasMethod === 'explicit') {
                         $q->orderBy('{{i}}.id');
@@ -119,7 +119,7 @@ final class ActiveQueryTest extends \Yiisoft\ActiveRecord\Tests\ActiveQueryTest
                         $q->orderBy($q->applyAlias('item', 'id'));
                     }
                 },
-                'items.category c' => static function ($q) use ($aliasMethod) {
+                'items.category c' => static function ($q) use ($aliasMethod): void {
                     /**  @var $q ActiveQuery */
                     if ($aliasMethod === 'explicit') {
                         $q->where('{{c}}.[[id]] = 2');
@@ -218,7 +218,7 @@ final class ActiveQueryTest extends \Yiisoft\ActiveRecord\Tests\ActiveQueryTest
         /** join with sub-relation called inside Closure */
         $orders = Order::query()->joinWith(
             [
-                'items' => static function ($q) use ($aliasMethod) {
+                'items' => static function ($q) use ($aliasMethod): void {
                     /** @var $q ActiveQuery */
                     $q->orderBy('item.id');
                     $q->joinWith(['category c']);
@@ -289,14 +289,14 @@ final class ActiveQueryTest extends \Yiisoft\ActiveRecord\Tests\ActiveQueryTest
         $query = Order::query()
             ->joinWith(
                 [
-                    'itemsIndexed books' => static function (ActiveQueryInterface $q) {
+                    'itemsIndexed books' => static function (ActiveQueryInterface $q): void {
                         $q->on('{{books}}.[[category_id]] = 1');
                     },
                 ],
                 false,
             )->joinWith(
                 [
-                    'itemsIndexed movies' => static function (ActiveQueryInterface $q) {
+                    'itemsIndexed movies' => static function (ActiveQueryInterface $q): void {
                         $q->on('{{movies}}.[[category_id]] = 2');
                     },
                 ],
@@ -315,7 +315,7 @@ final class ActiveQueryTest extends \Yiisoft\ActiveRecord\Tests\ActiveQueryTest
         $query = Order::query()
             ->joinWith(
                 [
-                    'itemsIndexed books' => static function (ActiveQueryInterface $q) {
+                    'itemsIndexed books' => static function (ActiveQueryInterface $q): void {
                         $q->on('{{books}}.[[category_id]] = 1');
                     },
                 ],
@@ -323,7 +323,7 @@ final class ActiveQueryTest extends \Yiisoft\ActiveRecord\Tests\ActiveQueryTest
             )
             ->joinWith(
                 [
-                    'itemsIndexed movies' => static function (ActiveQueryInterface $q) {
+                    'itemsIndexed movies' => static function (ActiveQueryInterface $q): void {
                         $q->on('{{movies}}.[[category_id]] = 2');
                     },
                 ],
@@ -339,7 +339,7 @@ final class ActiveQueryTest extends \Yiisoft\ActiveRecord\Tests\ActiveQueryTest
         $query = Order::query()
             ->joinWith(
                 [
-                    'itemsIndexed books' => static function (ActiveQueryInterface $q) {
+                    'itemsIndexed books' => static function (ActiveQueryInterface $q): void {
                         $q->on('{{books}}.[[category_id]] = 1');
                     },
                 ],
@@ -347,7 +347,7 @@ final class ActiveQueryTest extends \Yiisoft\ActiveRecord\Tests\ActiveQueryTest
             )
             ->joinWith(
                 [
-                    'itemsIndexed movies' => static function (ActiveQueryInterface $q) {
+                    'itemsIndexed movies' => static function (ActiveQueryInterface $q): void {
                         $q->on('{{movies}}.[[category_id]] = 2');
                     },
                 ],
