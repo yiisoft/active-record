@@ -8,6 +8,7 @@ use Rector\Php74\Rector\Property\RestoreDefaultNullToNullableTypePropertyRector;
 use Rector\Php81\Rector\FuncCall\NullToStrictStringFuncCallArgRector;
 use Rector\Php81\Rector\Property\ReadOnlyPropertyRector;
 use Rector\TypeDeclaration\Rector\Closure\AddClosureVoidReturnTypeWhereNoReturnRector;
+use Rector\TypeDeclaration\Rector\Closure\ClosureReturnTypeRector;
 
 return RectorConfig::configure()
     ->withPaths([
@@ -18,6 +19,7 @@ return RectorConfig::configure()
     ->withRules([
         InlineConstructorDefaultToPropertyRector::class,
         AddClosureVoidReturnTypeWhereNoReturnRector::class,
+        ClosureReturnTypeRector::class,
     ])
     ->withSkip([
         ReadOnlyPropertyRector::class,

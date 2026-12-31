@@ -2191,7 +2191,7 @@ abstract class ActiveQueryTest extends TestCase
     public function testIndexByAfterLoadingRelations(): void
     {
         $orderQuery = Order::query();
-        $orderQuery->with('customer')->indexBy(function (Order $order) {
+        $orderQuery->with('customer')->indexBy(function (Order $order): ?int {
             $this->assertTrue($order->isRelationPopulated('customer'));
             $this->assertNotEmpty($order->getCustomer()?->getId());
 
