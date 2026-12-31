@@ -18,8 +18,6 @@ use const SORT_ASC;
 use const SORT_DESC;
 
 /**
- * Class Order.
- *
  * @property int $id
  * @property int $customer_id
  * @property int $created_at

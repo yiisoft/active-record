@@ -8,8 +8,6 @@ use Yiisoft\ActiveRecord\ActiveRecord;
 use AllowDynamicProperties;
 
 /**
- * Class NullValues.
- *
  * @property int $id
  * @property int $var1
  * @property int $var2

@@ -8,8 +8,6 @@ use Yiisoft\ActiveRecord\ActiveQuery;
 use Yiisoft\ActiveRecord\Tests\Stubs\MagicActiveRecord;
 
 /**
- * Class Dossier
- *
  * @property int $id
  * @property int $department_id
  * @property int $employee_id

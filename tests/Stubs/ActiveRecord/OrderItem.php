@@ -9,9 +9,6 @@ use Yiisoft\ActiveRecord\ActiveQueryInterface;
 use Yiisoft\ActiveRecord\ActiveRecord;
 use Yiisoft\ActiveRecord\Trait\CustomTableNameTrait;
 
-/**
- * Class OrderItem.
- */
 final class OrderItem extends ActiveRecord
 {
     use CustomTableNameTrait;

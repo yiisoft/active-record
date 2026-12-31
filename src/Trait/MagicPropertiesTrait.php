@@ -63,7 +63,7 @@ trait MagicPropertiesTrait
     {
         if (method_exists($this, $getter = "get$name")) {
             /** Read getter, e.g., getName() */
-            return $this->$getter();
+            return $this->{$getter}();
         }
 
         if ($this->hasProperty($name)) {
@@ -133,7 +133,7 @@ trait MagicPropertiesTrait
     public function __set(string $name, mixed $value): void
     {
         if (method_exists($this, $setter = "set$name")) {
-            $this->$setter($value);
+            $this->{$setter}($value);
             return;
         }
 
@@ -170,7 +170,7 @@ trait MagicPropertiesTrait
     public function get(string $propertyName): mixed
     {
         if ($propertyName !== 'propertyValues' && property_exists($this, $propertyName)) {
-            return $this->$propertyName ?? null;
+            return $this->{$propertyName} ?? null;
         }
 
         return $this->propertyValues[$propertyName] ?? null;
@@ -241,7 +241,7 @@ trait MagicPropertiesTrait
     protected function populateProperty(string $name, mixed $value): void
     {
         if ($name !== 'propertyValues' && property_exists($this, $name)) {
-            $this->$name = $value;
+            $this->{$name} = $value;
         } else {
             $this->propertyValues[$name] = $value;
         }

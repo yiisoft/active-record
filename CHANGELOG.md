@@ -3,6 +3,7 @@
 ## 1.2.1 under development
 
 - Enh #602: Remove redundant `ActiveQueryInterface` checks in `JoinsWithBuilder` (@vjik)
+- Enh #610: Remove `@param` tags that repeat native types (@TomasVotruba)
 
 ## 1.2.0 December 26, 2026
 

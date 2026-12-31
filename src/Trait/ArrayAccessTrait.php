@@ -54,7 +54,7 @@ trait ArrayAccessTrait
         }
 
         if (property_exists($this, $offset)) {
-            return isset($this->$offset);
+            return isset($this->{$offset});
         }
 
         if ($this->isRelationPopulated($offset)) {
@@ -74,7 +74,7 @@ trait ArrayAccessTrait
         }
 
         if (property_exists($this, $offset)) {
-            return $this->$offset ?? null;
+            return $this->{$offset} ?? null;
         }
 
         return $this->relation($offset);
@@ -97,7 +97,7 @@ trait ArrayAccessTrait
         }
 
         if (property_exists($this, $offset)) {
-            $this->$offset = $value;
+            $this->{$offset} = $value;
             return;
         }
 
@@ -122,7 +122,7 @@ trait ArrayAccessTrait
     {
         if ($this->hasProperty($offset) || property_exists($this, $offset)) {
             $this->set($offset, null);
-            unset($this->$offset);
+            unset($this->{$offset});
         }
 
         if ($this->isRelationPopulated($offset)) {

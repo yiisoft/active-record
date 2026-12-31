@@ -9,8 +9,6 @@ use Yiisoft\ActiveRecord\Tests\Stubs\MagicActiveRecord;
 use Yiisoft\ActiveRecord\Trait\RepositoryTrait;
 
 /**
- * Class Customer.
- *
  * @property int $id
  * @property string $name
  * @property string $email

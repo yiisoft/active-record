@@ -10,9 +10,6 @@ use Yiisoft\ActiveRecord\ActiveRecordInterface;
 use Yiisoft\ActiveRecord\Tests\Stubs\ArrayableActiveRecord;
 use Yiisoft\ActiveRecord\Trait\RepositoryTrait;
 
-/**
- * Class Customer.
- */
 class Customer extends ArrayableActiveRecord
 {
     use RepositoryTrait;

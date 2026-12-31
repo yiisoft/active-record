@@ -487,7 +487,7 @@ abstract class ActiveRecordTest extends TestCase
 
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage(
-            'Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\Customer has no property named "noExist"',
+            Customer::class . ' has no property named "noExist"',
         );
         $customer->assignOldValue('noExist', 'samdark');
     }

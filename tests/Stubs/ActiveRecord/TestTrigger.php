@@ -6,9 +6,6 @@ namespace Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord;
 
 use Yiisoft\ActiveRecord\ActiveRecord;
 
-/**
- * Class TestTrigger.
- */
 final class TestTrigger extends ActiveRecord
 {
     public int $id;

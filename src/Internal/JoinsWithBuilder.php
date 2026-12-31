@@ -80,7 +80,6 @@ final class JoinsWithBuilder
      * Modifies the current query by adding join fragments based on the given relations.
      *
      * @param ActiveRecordInterface $model The primary model.
-     * @param JoinWith $joinWith
      *
      * @throws CircularReferenceException
      * @throws InvalidConfigException

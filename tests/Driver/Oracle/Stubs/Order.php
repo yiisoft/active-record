@@ -7,8 +7,6 @@ namespace Yiisoft\ActiveRecord\Tests\Driver\Oracle\Stubs;
 use Yiisoft\ActiveRecord\ActiveQuery;
 
 /**
- * Class Order.
- *
  * @property int $id
  * @property int $customer_id
  * @property int $created_at
