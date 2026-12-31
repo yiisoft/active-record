@@ -249,7 +249,7 @@ class Customer extends ArrayableActiveRecord
     {
         $rel = $this->hasMany(Item::class, ['id' => 'item_id']);
 
-        return $rel->viaTable('order_item', ['order_id' => 'id'], function ($q) {
+        return $rel->viaTable('order_item', ['order_id' => 'id'], function ($q): void {
             /* @var $q ActiveQuery */
             $q->viaTable('order', ['customer_id' => 'id']);
         })->orderBy('id');
@@ -275,7 +275,7 @@ class Customer extends ArrayableActiveRecord
     {
         return $this
             ->hasMany(Order::class, ['customer_id' => 'id'])
-            ->indexBy(fn(Order $order) => 'order_' . $order->getId());
+            ->indexBy(fn(Order $order): string => 'order_' . $order->getId());
     }
 
     public function getItems2(): array

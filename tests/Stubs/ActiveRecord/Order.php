@@ -211,7 +211,7 @@ class Order extends ActiveRecord
             ->hasOne(Profile::class, ['id' => 'profile_id'])
             ->via(
                 'customer',
-                static fn(ActiveQueryInterface $query) => $query,
+                static fn(ActiveQueryInterface $query): ActiveQueryInterface => $query,
             );
     }
 
@@ -257,7 +257,7 @@ class Order extends ActiveRecord
         return $this->hasMany(
             OrderItem::class,
             ['order_id' => 'id'],
-        )->indexBy(fn($row) => $row['order_id'] . '_' . $row['item_id']);
+        )->indexBy(fn($row): string => $row['order_id'] . '_' . $row['item_id']);
     }
 
     public function getOrderItemsByName(): array
@@ -289,7 +289,7 @@ class Order extends ActiveRecord
 
     public function getItemsQuery(): ActiveQuery
     {
-        return $this->hasMany(Item::class, ['id' => 'item_id'])->via('orderItems', static function ($q) {
+        return $this->hasMany(Item::class, ['id' => 'item_id'])->via('orderItems', static function ($q): void {
             // additional query configuration
         })->orderBy('item.id');
     }
@@ -324,7 +324,7 @@ class Order extends ActiveRecord
 
     public function getItemsInOrder1Query(): ActiveQuery
     {
-        return $this->hasMany(Item::class, ['id' => 'item_id'])->via('orderItems', static function ($q) {
+        return $this->hasMany(Item::class, ['id' => 'item_id'])->via('orderItems', static function ($q): void {
             $q->orderBy(['subtotal' => SORT_ASC]);
         })->orderBy('name');
     }
@@ -336,7 +336,7 @@ class Order extends ActiveRecord
 
     public function getItemsInOrder2Query(): ActiveQuery
     {
-        return $this->hasMany(Item::class, ['id' => 'item_id'])->via('orderItems', static function ($q) {
+        return $this->hasMany(Item::class, ['id' => 'item_id'])->via('orderItems', static function ($q): void {
             $q->orderBy(['subtotal' => SORT_DESC]);
         })->orderBy('name');
     }
@@ -475,7 +475,7 @@ class Order extends ActiveRecord
             ->hasMany(Item::class, ['id' => 'item_id'])
             ->via(
                 'orderItems',
-                static fn(ActiveQueryInterface $query) => $query->where(['>=', 'subtotal', 10]),
+                static fn(ActiveQueryInterface $query): ActiveQueryInterface => $query->where(['>=', 'subtotal', 10]),
             );
     }
 
@@ -486,7 +486,7 @@ class Order extends ActiveRecord
 
     public function getCheapItemsUsingViaWithCallableQuery(): ActiveQuery
     {
-        return $this->hasMany(Item::class, ['id' => 'item_id'])->via('orderItems', function (ActiveQuery $q) {
+        return $this->hasMany(Item::class, ['id' => 'item_id'])->via('orderItems', function (ActiveQuery $q): void {
             $q->where(['<', 'subtotal', 10]);
         });
     }
@@ -522,7 +522,7 @@ class Order extends ActiveRecord
             ->hasMany(Item::class, ['id' => 'item_id'])
             ->via(
                 'orderItemsWithNullFK',
-                static fn(ActiveQueryInterface $query) => $query->andOn(['>=', 'subtotal', 35]),
+                static fn(ActiveQueryInterface $query): ActiveQueryInterface => $query->andOn(['>=', 'subtotal', 35]),
             );
     }
 

@@ -653,7 +653,7 @@ abstract class ActiveQueryTest extends TestCase
     {
         $query = OrderWithSoftDelete::query()->joinWith(
             [
-                'customer' => static function (ActiveQueryInterface $q) {
+                'customer' => static function (ActiveQueryInterface $q): void {
                     $q->where('{{customer}}.{{id}} = :customer_id', [':customer_id' => 1]);
                 },
             ],
@@ -809,7 +809,7 @@ abstract class ActiveQueryTest extends TestCase
         $orderQuery = Order::query();
         $orders = $orderQuery->innerJoinWith(
             [
-                'customer' => function ($query) {
+                'customer' => function ($query): void {
                     $query->where('{{customer}}.[[id]]=2');
                 },
             ],
@@ -823,7 +823,7 @@ abstract class ActiveQueryTest extends TestCase
         /** inner join filtering, eager loading, conditions on both primary and relation */
         $orders = Order::query()->innerJoinWith(
             [
-                'customer' => function ($query) {
+                'customer' => function ($query): void {
                     $query->where(['customer.id' => 2]);
                 },
             ],
@@ -835,7 +835,7 @@ abstract class ActiveQueryTest extends TestCase
         /** inner join filtering without eager loading */
         $orders = Order::query()->innerJoinWith(
             [
-                'customer' => static function ($query) {
+                'customer' => static function ($query): void {
                     $query->where('{{customer}}.[[id]]=2');
                 },
             ],
@@ -850,7 +850,7 @@ abstract class ActiveQueryTest extends TestCase
         /** inner join filtering without eager loading, conditions on both primary and relation */
         $orders = Order::query()->innerJoinWith(
             [
-                'customer' => static function ($query) {
+                'customer' => static function ($query): void {
                     $query->where(['customer.id' => 2]);
                 },
             ],
@@ -873,10 +873,10 @@ abstract class ActiveQueryTest extends TestCase
         /** join with sub-relation */
         $orders = Order::query()->innerJoinWith(
             [
-                'items' => function ($q) {
+                'items' => function ($q): void {
                     $q->orderBy('item.id');
                 },
-                'items.category' => function ($q) {
+                'items.category' => function ($q): void {
                     $q->where('{{category}}.[[id]] = 2');
                 },
             ],
@@ -891,7 +891,7 @@ abstract class ActiveQueryTest extends TestCase
         /** join with table alias */
         $orders = Order::query()->joinWith(
             [
-                'customer' => function ($q) {
+                'customer' => function ($q): void {
                     $q->from('customer c');
                 },
             ],
@@ -917,10 +917,10 @@ abstract class ActiveQueryTest extends TestCase
         /** join with table alias sub-relation */
         $orders = Order::query()->innerJoinWith(
             [
-                'items as t' => function ($q) {
+                'items as t' => function ($q): void {
                     $q->orderBy('t.id');
                 },
-                'items.category as c' => function ($q) {
+                'items.category as c' => function ($q): void {
                     $q->where('{{c}}.[[id]] = 2');
                 },
             ],
@@ -980,7 +980,7 @@ abstract class ActiveQueryTest extends TestCase
         $query = Order::query()->findByPk(1);
         $customer = $query->getCustomerQuery()->joinWith(
             [
-                'orders' => static function ($q) {
+                'orders' => static function ($q): void {
                     $q->orderBy([]);
                 },
             ],
@@ -989,7 +989,7 @@ abstract class ActiveQueryTest extends TestCase
 
         $order = Order::query()->joinWith(
             [
-                'items' => static function ($q) {
+                'items' => static function ($q): void {
                     $q->from(['items' => 'item'])->orderBy('items.id');
                 },
             ],
@@ -998,10 +998,10 @@ abstract class ActiveQueryTest extends TestCase
         /** join with sub-relation called inside Closure */
         $orders = Order::query()->joinWith(
             [
-                'items' => static function ($q) {
+                'items' => static function ($q): void {
                     $q->orderBy('item.id');
                     $q->joinWith([
-                        'category' => static function ($q) {
+                        'category' => static function ($q): void {
                             $q->where('{{category}}.[[id]] = 2');
                         },
                     ]);
@@ -1171,7 +1171,7 @@ abstract class ActiveQueryTest extends TestCase
         /** hasMany */
         $customers = Customer::query()->active()->joinWith(
             [
-                'orders' => static function ($q) {
+                'orders' => static function ($q): void {
                     $q->orderBy('order.id');
                 },
             ],
@@ -1198,7 +1198,7 @@ abstract class ActiveQueryTest extends TestCase
 
         $rows = $orderQuery->joinWith('itemsInOrder1')->joinWith(
             [
-                'items' => static function ($q) {
+                'items' => static function ($q): void {
                     $q->orderBy('item.id');
                 },
             ],
@@ -1310,7 +1310,7 @@ abstract class ActiveQueryTest extends TestCase
         /** joining sub relations */
         $query = Order::query()->innerJoinWith(
             [
-                'items i' => static function ($q) use ($aliasMethod) {
+                'items i' => static function ($q) use ($aliasMethod): void {
                     /** @var $q ActiveQuery */
                     if ($aliasMethod === 'explicit') {
                         $q->orderBy('{{i}}.id');
@@ -1320,7 +1320,7 @@ abstract class ActiveQueryTest extends TestCase
                         $q->orderBy($q->applyAlias('item', 'id'));
                     }
                 },
-                'items.category c' => static function ($q) use ($aliasMethod) {
+                'items.category c' => static function ($q) use ($aliasMethod): void {
                     /**  @var $q ActiveQuery */
                     if ($aliasMethod === 'explicit') {
                         $q->where('{{c}}.[[id]] = 2');
@@ -1419,7 +1419,7 @@ abstract class ActiveQueryTest extends TestCase
         /** join with sub-relation called inside Closure */
         $orders = Order::query()->joinWith(
             [
-                'items' => static function ($q) use ($aliasMethod) {
+                'items' => static function ($q) use ($aliasMethod): void {
                     /** @var $q ActiveQuery */
                     $q->orderBy('item.id');
                     $q->joinWith(['category c']);
@@ -1490,14 +1490,14 @@ abstract class ActiveQueryTest extends TestCase
         $query = Order::query()
             ->joinWith(
                 [
-                    'itemsIndexed books' => static function (ActiveQueryInterface $q) {
+                    'itemsIndexed books' => static function (ActiveQueryInterface $q): void {
                         $q->on('books.category_id = 1');
                     },
                 ],
                 false,
             )->joinWith(
                 [
-                    'itemsIndexed movies' => static function (ActiveQueryInterface $q) {
+                    'itemsIndexed movies' => static function (ActiveQueryInterface $q): void {
                         $q->on('movies.category_id = 2');
                     },
                 ],
@@ -1516,7 +1516,7 @@ abstract class ActiveQueryTest extends TestCase
         $query = Order::query()
             ->joinWith(
                 [
-                    'itemsIndexed books' => static function (ActiveQueryInterface $q) {
+                    'itemsIndexed books' => static function (ActiveQueryInterface $q): void {
                         $q->on('books.category_id = 1');
                     },
                 ],
@@ -1524,7 +1524,7 @@ abstract class ActiveQueryTest extends TestCase
             )
             ->joinWith(
                 [
-                    'itemsIndexed movies' => static function (ActiveQueryInterface $q) {
+                    'itemsIndexed movies' => static function (ActiveQueryInterface $q): void {
                         $q->on('movies.category_id = 2');
                     },
                 ],
@@ -1540,7 +1540,7 @@ abstract class ActiveQueryTest extends TestCase
         $query = Order::query()
             ->joinWith(
                 [
-                    'itemsIndexed books' => static function (ActiveQueryInterface $q) {
+                    'itemsIndexed books' => static function (ActiveQueryInterface $q): void {
                         $q->on('books.category_id = 1');
                     },
                 ],
@@ -1548,7 +1548,7 @@ abstract class ActiveQueryTest extends TestCase
             )
             ->joinWith(
                 [
-                    'itemsIndexed movies' => static function (ActiveQueryInterface $q) {
+                    'itemsIndexed movies' => static function (ActiveQueryInterface $q): void {
                         $q->on('movies.category_id = 2');
                     },
                 ],
@@ -1596,7 +1596,7 @@ abstract class ActiveQueryTest extends TestCase
         $orders = $orderQuery
             ->innerJoinWith('customer')
             ->joinWith([
-                'customer' => function ($query) {
+                'customer' => function ($query): void {
                     $query->where('{{customer}}.[[id]]=2');
                 },
             ])->orderBy('order.id')->all();
@@ -1617,7 +1617,7 @@ abstract class ActiveQueryTest extends TestCase
         $orders = Order::query()
             ->innerJoinWith('customer')
             ->joinWith([
-                'customer' => function ($query) {
+                'customer' => function ($query): void {
                     $query->where(['{{customer}}.[[id]]' => 2]);
                 },
             ])
@@ -1641,7 +1641,7 @@ abstract class ActiveQueryTest extends TestCase
         $orders = $orderQuery
             ->innerJoinWith('items')
             ->joinWith([
-                'items.category' => function ($q) {
+                'items.category' => function ($q): void {
                     $q->where('{{category}}.[[id]] = 2');
                 },
             ])->orderBy('order.id')->all();
@@ -1665,7 +1665,7 @@ abstract class ActiveQueryTest extends TestCase
         $orders = $orderQuery
             ->innerJoinWith('customer')
             ->joinWith([
-                'customer' => function ($q) {
+                'customer' => function ($q): void {
                     $q->from('customer c');
                 },
             ])->orderBy('c.id DESC, order.id')->all();
@@ -1712,12 +1712,12 @@ abstract class ActiveQueryTest extends TestCase
 
         $orders = $orderQuery
             ->innerJoinWith([
-                'items as t' => function ($q) {
+                'items as t' => function ($q): void {
                     $q->orderBy('t.id');
                 },
             ])
             ->joinWith([
-                'items.category as c' => function ($q) {
+                'items.category as c' => function ($q): void {
                     $q->where('{{c}}.[[id]] = 2');
                 },
             ])->orderBy('order.id')->all();
@@ -1741,10 +1741,10 @@ abstract class ActiveQueryTest extends TestCase
         $orders = $orderQuery
             ->innerJoinWith('items')
             ->joinWith([
-                'items' => function ($q) {
+                'items' => function ($q): void {
                     $q->orderBy('item.id');
                     $q->joinWith([
-                        'category' => function ($q) {
+                        'category' => function ($q): void {
                             $q->where('{{category}}.[[id]] = 2');
                         },
                     ]);
@@ -1763,9 +1763,9 @@ abstract class ActiveQueryTest extends TestCase
 
     public static function dataJoinWithThrowsException(): iterable
     {
-        yield [static fn(ActiveQueryInterface $query) => $query->groupBy('item.id')];
-        yield [static fn(ActiveQueryInterface $query) => $query->groupBy('item.category_id')->having('COUNT(*) > 1')];
-        yield [static fn(ActiveQueryInterface $query) => $query->union(Item::query()->where(['category_id' => 1]))];
+        yield [static fn(ActiveQueryInterface $query): ActiveQueryInterface => $query->groupBy('item.id')];
+        yield [static fn(ActiveQueryInterface $query): ActiveQueryInterface => $query->groupBy('item.category_id')->having('COUNT(*) > 1')];
+        yield [static fn(ActiveQueryInterface $query): ActiveQueryInterface => $query->union(Item::query()->where(['category_id' => 1]))];
     }
 
     #[DataProvider('dataJoinWithThrowsException')]
@@ -1925,7 +1925,7 @@ abstract class ActiveQueryTest extends TestCase
         $orderQuery = Order::query();
         $orders = $orderQuery->with(
             [
-                'orderItems' => static function ($q) {
+                'orderItems' => static function ($q): void {
                     $q->indexBy('item_id');
                 },
             ],
@@ -2191,7 +2191,7 @@ abstract class ActiveQueryTest extends TestCase
     public function testIndexByAfterLoadingRelations(): void
     {
         $orderQuery = Order::query();
-        $orderQuery->with('customer')->indexBy(function (Order $order) {
+        $orderQuery->with('customer')->indexBy(function (Order $order): ?int {
             $this->assertTrue($order->isRelationPopulated('customer'));
             $this->assertNotEmpty($order->getCustomer()?->getId());
 
@@ -2652,7 +2652,7 @@ abstract class ActiveQueryTest extends TestCase
         /** Throwing exception */
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage(
-            'Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\Customer has no relation named "items".',
+            Customer::class . ' has no relation named "items".',
         );
         $query->relationQuery('items');
     }
@@ -2989,7 +2989,7 @@ abstract class ActiveQueryTest extends TestCase
     {
         $query = Order::query()
             ->with([
-                'customer' => static fn(ActiveQueryInterface $query) => $query
+                'customer' => static fn(ActiveQueryInterface $query): ActiveQueryInterface => $query
                     ->from(new Expression('(SELECT * FROM {{customer}})'))
                     ->joinWith('profile'),
             ]);
@@ -3024,7 +3024,7 @@ abstract class ActiveQueryTest extends TestCase
 
         $this->expectException(InvalidConfigException::class);
         $this->expectExceptionMessage(
-            'Primary key of "Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\NoPk" can not be empty.',
+            'Primary key of "' . NoPk::class . '" can not be empty.',
         );
         $query->all();
     }
@@ -3048,7 +3048,7 @@ abstract class ActiveQueryTest extends TestCase
         $orders = Order::query()
             ->joinWith(
                 [
-                    'customer' => static fn(ActiveQueryInterface $q) => $q->orderBy('customer.name ASC'),
+                    'customer' => static fn(ActiveQueryInterface $q): ActiveQueryInterface => $q->orderBy('customer.name ASC'),
                     'items',
                 ],
                 ['items'],

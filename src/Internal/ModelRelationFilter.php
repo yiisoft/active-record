@@ -143,7 +143,7 @@ final class ModelRelationFilter
         }
 
         return array_map(
-            static fn($name) => "$alias.$name",
+            static fn($name): string => "$alias.$name",
             $columnNames,
         );
     }
