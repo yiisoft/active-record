@@ -100,7 +100,7 @@ final class ArArrayHelper
             }
 
             if (property_exists($array, $key)) {
-                return (Closure::bind(fn(): mixed => $this->$key, $array, $array))();
+                return (Closure::bind(fn(): mixed => $this->{$key}, $array, $array))();
             }
 
             if ($array->isRelationPopulated($key)) {

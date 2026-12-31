@@ -257,7 +257,7 @@ final class MagicActiveRecordTest extends \Yiisoft\ActiveRecord\Tests\MagicActiv
         $type = new ArrayAndJsonTypes();
 
         foreach ($properties as $property => $expected) {
-            $type->$property = $expected[0];
+            $type->{$property} = $expected[0];
         }
 
         $type->save();
@@ -268,7 +268,7 @@ final class MagicActiveRecordTest extends \Yiisoft\ActiveRecord\Tests\MagicActiv
 
         foreach ($properties as $property => $expected) {
             $expected = $expected[1] ?? $expected[0];
-            $value = $type->$property;
+            $value = $type->{$property};
 
             if ($expected instanceof ArrayValue) {
                 $expected = $expected->value;
