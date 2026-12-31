@@ -629,7 +629,7 @@ abstract class ActiveQueryFindTest extends TestCase
         $query = Type::query();
 
         $this->expectException(InvalidConfigException::class);
-        $this->expectExceptionMessage('Yiisoft\ActiveRecord\Tests\Stubs\ActiveRecord\Type must have a primary key.');
+        $this->expectExceptionMessage(Type::class . ' must have a primary key.');
 
         $query->findByPk(1);
     }
